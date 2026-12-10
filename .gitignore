@@ -1,0 +1,27 @@
+# Зависимости и сборки фронтенда
+node_modules/
+dist/
+
+# Сборка Rust и Tauri
+target/
+src-tauri/target/
+
+# IDE и редакторы
+.vs/
+.vscode/
+.idea/
+
+# Локальные конфигурации и резервные копии с личными данными
+config.json
+!config.example.json
+PLAN.md
+*.corrupt.bak
+*.bak
+*.tmp
+.env
+.env.*
+
+# Логи и системный мусор
+*.log
+.DS_Store
+Thumbs.db
