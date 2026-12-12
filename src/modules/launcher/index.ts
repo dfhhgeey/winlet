@@ -20,7 +20,7 @@ interface ActionTileDef {
   ready: boolean;
 }
 
-const ACTION_TILES: ActionTileDef[] = [
+export const ACTION_TILES: ActionTileDef[] = [
   { id: 'region', label: 'Область', icon: icons.crop(15), ready: true },
   { id: 'fullscreen', label: 'Весь экран', icon: icons.monitor(15), ready: true },
   { id: 'qr', label: 'QR-код', icon: icons.qr(15), ready: true },
@@ -31,6 +31,10 @@ const ACTION_TILES: ActionTileDef[] = [
   { id: 'terminal', label: 'Терминал', icon: icons.terminal(15), ready: true },
 ];
 
+export const ACTION_TILE_CATALOG: Array<{ id: ActionTileId; label: string }> = ACTION_TILES.map(
+  (t) => ({ id: t.id, label: t.label }),
+);
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -39,10 +43,18 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// Рендерит сетку из 7 быстрых плиток-действий справа от плеера
-export function renderActionTiles(recording?: RecordingStatePayload): string {
+// Рендерит сетку быстрых плиток-действий (все 8 или выбранные в Конструкторе)
+export function renderActionTiles(
+  recording?: RecordingStatePayload,
+  allowedIds?: ActionTileId[],
+): string {
   const isRec = Boolean(recording?.recording);
-  const tilesHtml = ACTION_TILES.map((tile) => {
+  const filterSet =
+    allowedIds && allowedIds.length > 0 ? new Set<ActionTileId>(allowedIds) : null;
+  const visibleTiles = filterSet
+    ? ACTION_TILES.filter((t) => filterSet.has(t.id))
+    : ACTION_TILES;
+  const tilesHtml = visibleTiles.map((tile) => {
     const recActive = tile.id === 'record' && isRec;
     const label = recActive
       ? `Стоп · ${formatRecDuration(recording?.elapsed_sec ?? 0)}`
@@ -68,11 +80,13 @@ export function renderActionTiles(recording?: RecordingStatePayload): string {
   return `<div class="action-tiles-grid">${tilesHtml}</div>`;
 }
 
-// Рендерит нижний ряд закреплённых ярлыков приложений с кнопкой «+»
+// Рендерит ряд закреплённых ярлыков приложений с кнопкой «+» (общий или тематический док виджета)
 export function renderShortcutsDock(
   shortcuts: AppShortcut[],
   isDragHover = false,
+  customDockWidgetId?: string,
 ): string {
+  const isCustom = Boolean(customDockWidgetId);
   const itemsHtml = shortcuts
     .map((sc) => {
       const imgHtml = sc.icon
@@ -96,19 +110,22 @@ export function renderShortcutsDock(
 
   const hintHtml =
     shortcuts.length === 0
-      ? '<span class="shortcuts-empty-hint">Перетащите .exe или .lnk сюда</span>'
+      ? `<span class="shortcuts-empty-hint">${isCustom ? 'Нажмите «+», чтобы добавить ярлыки в эту полку' : 'Перетащите .exe или .lnk сюда'}</span>`
       : '';
 
   return `
-    <div class="shortcuts-dock ${isDragHover ? 'is-drop-hover' : ''}" id="shortcuts-dock">
-      <div class="shortcuts-list" id="shortcuts-list">
+    <div
+      class="shortcuts-dock ${isDragHover ? 'is-drop-hover' : ''}"
+      ${isCustom ? `data-custom-dock-id="${escapeHtml(customDockWidgetId || '')}"` : 'id="shortcuts-dock"'}
+    >
+      <div class="shortcuts-list" ${isCustom ? '' : 'id="shortcuts-list"'}>
         ${itemsHtml}
         ${hintHtml}
       </div>
       <button
         type="button"
         class="shortcut-add-btn"
-        id="btn-add-shortcut"
+        ${isCustom ? `data-custom-dock-add="${escapeHtml(customDockWidgetId || '')}"` : 'id="btn-add-shortcut"'}
         title="Добавить приложение (.exe / .lnk)"
       >
         ${icons.plus(16)}
@@ -119,8 +136,8 @@ export function renderShortcutsDock(
 
 export interface ShortcutsDockHandlers {
   onLaunch: (path: string) => void;
-  onRemove: (id: string) => void;
-  onReorder: (orderedIds: string[]) => void;
+  onRemove: (id: string, customDockId?: string) => void;
+  onReorder: (orderedIds: string[], customDockId?: string) => void;
 }
 
 // Подключает перетаскивание порядка иконок, запуск по клику и удаление по ПКМ
@@ -139,8 +156,9 @@ export function bindShortcutsDockInteractions(
     if (!btn) return;
     event.preventDefault();
     const id = btn.dataset.shortcutId;
+    const customDockId = btn.closest<HTMLElement>('[data-custom-dock-id]')?.dataset.customDockId;
     if (id) {
-      handlers.onRemove(id);
+      handlers.onRemove(id, customDockId);
     }
   });
 
@@ -168,7 +186,7 @@ export function bindShortcutsDockInteractions(
 
     if (!dragState.dragging) return;
 
-    const list = dockRoot.querySelector<HTMLElement>('#shortcuts-list');
+    const list = dragState.btn.closest<HTMLElement>('.shortcuts-list');
     if (!list) return;
 
     const items = Array.from(list.querySelectorAll<HTMLButtonElement>('.shortcut-item'));
@@ -206,15 +224,16 @@ export function bindShortcutsDockInteractions(
     if (cancelled) return;
 
     if (dragging) {
-      const list = dockRoot.querySelector<HTMLElement>('#shortcuts-list');
+      const list = btn.closest<HTMLElement>('.shortcuts-list');
       if (!list) return;
+      const customDockId = list.closest<HTMLElement>('[data-custom-dock-id]')?.dataset.customDockId;
       const orderedIds = Array.from(
         list.querySelectorAll<HTMLButtonElement>('.shortcut-item'),
       )
         .map((el) => el.dataset.shortcutId || '')
         .filter(Boolean);
       if (orderedIds.length > 0) {
-        handlers.onReorder(orderedIds);
+        handlers.onReorder(orderedIds, customDockId);
       }
     } else {
       const path = btn.dataset.shortcutPath;

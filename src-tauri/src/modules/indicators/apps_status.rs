@@ -62,7 +62,7 @@ fn to_wide_null(s: &str) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
+pub(crate) fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
     let wkey = to_wide_null(subkey);
     let wval = to_wide_null(value_name);
     let mut hkey = HKEY::default();
@@ -96,7 +96,7 @@ fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
 }
 
 #[cfg(windows)]
-fn read_hkcu_string(subkey: &str, value_name: &str) -> Option<String> {
+pub(crate) fn read_hkcu_string(subkey: &str, value_name: &str) -> Option<String> {
     let wkey = to_wide_null(subkey);
     let wval = to_wide_null(value_name);
     let mut hkey = HKEY::default();
@@ -218,7 +218,7 @@ fn read_process_io_write_bytes(_pid: u32) -> Option<u64> {
     None
 }
 
-fn parse_vdf_kv<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn parse_vdf_kv<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("\"{key}\"");
     for line in text.lines() {
         let trimmed = line.trim();
@@ -235,7 +235,7 @@ fn parse_vdf_kv<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
-fn collect_steam_library_dirs(steam_path: &Path) -> Vec<PathBuf> {
+pub(crate) fn collect_steam_library_dirs(steam_path: &Path) -> Vec<PathBuf> {
     let mut dirs_out = Vec::new();
     let main_apps = steam_path.join("steamapps");
     if main_apps.exists() {

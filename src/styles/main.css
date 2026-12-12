@@ -1,6 +1,6 @@
 :root {
-  --island-bg: rgba(11, 12, 17, 0.975);
-  --island-border: rgba(255, 255, 255, 0.12);
+  --island-bg: rgba(11, 12, 17, 0.985);
+  --island-border: rgba(255, 255, 255, 0.14);
   --island-surface: rgba(255, 255, 255, 0.055);
   --island-surface-hover: rgba(255, 255, 255, 0.1);
   --island-accent: #60a5fa;
@@ -51,7 +51,7 @@ body {
   background: transparent;
 }
 
-/* SVG-слой формы острова с мягкой тенью */
+/* SVG-слой формы острова */
 .island-svg {
   position: absolute;
   inset: 0;
@@ -59,8 +59,6 @@ body {
   height: 520px;
   pointer-events: none;
   overflow: visible;
-  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.56))
-    drop-shadow(0 2px 6px rgba(0, 0, 0, 0.42));
 }
 
 .island-bg-path {
@@ -392,8 +390,7 @@ body {
   flex-direction: column;
   padding: 12px 11px 12px;
   gap: 9px;
-  background: rgba(11, 12, 17, 0.88);
-  backdrop-filter: blur(22px) saturate(140%);
+  background: transparent;
   opacity: 0;
   transform: translateY(10px);
   transition: opacity 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2718,14 +2715,14 @@ body {
 .chat-subtab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 9px;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.045);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -2810,7 +2807,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
+  padding: 4px 7px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.05);
@@ -2820,6 +2817,7 @@ body {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 140ms ease, color 140ms ease;
 }
 
@@ -2829,8 +2827,9 @@ body {
 }
 
 .chat-tool-icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.05);
@@ -2845,6 +2844,10 @@ body {
 .chat-tool-icon-btn:hover {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-primary);
+}
+
+.chat-tool-icon-btn.is-muted {
+  opacity: 0.48;
 }
 
 .chat-webview-host {
@@ -2894,6 +2897,453 @@ body {
   background: rgba(239, 68, 68, 0.16);
   border: 1px solid rgba(239, 68, 68, 0.35);
   color: #fca5a5;
+}
+
+.chat-host-icon.is-key {
+  background: rgba(96, 165, 250, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.38);
+  color: #93c5fd;
+}
+
+/* Нативный чат Gemini API (ai.google.com) внутри вкладки «Чат» */
+.chat-webview-host.is-native-gemini {
+  background: rgba(12, 14, 21, 0.92);
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.chat-gemini-model-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chat-gemini-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(96, 165, 250, 0.34);
+  background: rgba(96, 165, 250, 0.14);
+  color: #dbeafe;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.chat-gemini-model-trigger:hover,
+.chat-gemini-model-trigger.is-open {
+  background: rgba(96, 165, 250, 0.24);
+  border-color: rgba(96, 165, 250, 0.52);
+  color: #eff6ff;
+}
+
+.chat-gemini-model-label {
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-gemini-model-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 40;
+  min-width: 208px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(15, 17, 24, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.chat-gemini-model-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.chat-gemini-model-option:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+
+.chat-gemini-model-option.is-active {
+  background: rgba(96, 165, 250, 0.22);
+  color: #eff6ff;
+  font-weight: 600;
+}
+
+.chat-gemini-model-opt-name {
+  white-space: nowrap;
+}
+
+.chat-gemini-model-opt-id {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chat-gemini-model-option.is-active .chat-gemini-model-opt-id {
+  color: #bfdbfe;
+}
+
+.chat-gemini-shell {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 7px;
+}
+
+.chat-gemini-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.chat-gemini-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 20px 36px;
+}
+
+.chat-gemini-empty-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(96, 165, 250, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.34);
+  color: #93c5fd;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-gemini-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chat-gemini-empty-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  max-width: 400px;
+}
+
+.chat-gemini-msg {
+  display: flex;
+  min-width: 0;
+}
+
+.chat-gemini-msg.is-user {
+  justify-content: flex-end;
+}
+
+.chat-gemini-msg.is-model {
+  justify-content: flex-start;
+}
+
+.chat-gemini-bubble {
+  position: relative;
+  max-width: 86%;
+  padding: 7px 10px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.chat-gemini-msg.is-user .chat-gemini-bubble {
+  background: rgba(96, 165, 250, 0.22);
+  border: 1px solid rgba(96, 165, 250, 0.36);
+  color: #eff6ff;
+}
+
+.chat-gemini-msg.is-model .chat-gemini-bubble {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.chat-gemini-bubble.has-copy {
+  padding-right: 26px;
+}
+
+.chat-gemini-msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.chat-gemini-msg-images:last-child {
+  margin-bottom: 0;
+}
+
+.chat-gemini-msg-img {
+  max-width: 140px;
+  max-height: 110px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: block;
+}
+
+.chat-gemini-copy-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.chat-gemini-copy-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-primary);
+}
+
+.chat-gemini-code {
+  margin: 5px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.chat-gemini-inline-code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+}
+
+.chat-gemini-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 14px;
+}
+
+.chat-gemini-typing span {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--island-accent);
+  animation: geminiTypingDot 0.9s ease-in-out infinite;
+}
+
+.chat-gemini-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.chat-gemini-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes geminiTypingDot {
+  0%, 80%, 100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.chat-gemini-error {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.34);
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.chat-gemini-attachments {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-gemini-att-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.chat-gemini-att-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+  display: block;
+}
+
+.chat-gemini-att-rm {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 18, 28, 0.94);
+  color: #f8fafc;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.chat-gemini-att-rm:hover {
+  background: rgba(239, 68, 68, 0.9);
+  border-color: transparent;
+}
+
+.chat-gemini-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  padding: 6px 7px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.chat-gemini-attach-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.chat-gemini-attach-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--text-primary);
+}
+
+.chat-gemini-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 78px;
+  min-height: 22px;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  outline: none;
+  padding: 2px 3px;
+}
+
+.chat-gemini-input::placeholder {
+  color: var(--text-muted);
+}
+
+.chat-gemini-send-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: var(--island-accent);
+  color: #090d16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.chat-gemini-send-btn:hover {
+  opacity: 0.92;
+  transform: scale(1.04);
+}
+
+.chat-gemini-send-btn.is-stop {
+  background: rgba(239, 68, 68, 0.25);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
 }
 
 .chat-host-title {
@@ -3995,8 +4445,10 @@ body {
   flex: 1;
   min-width: 0;
   height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
 
 .ctrl-radios-row {
@@ -4376,9 +4828,8 @@ body {
   color: #93c5fd;
 }
 
-/* Правая колонка — микшер громкости приложений */
 .ctrl-mixer-card {
-  height: 100%;
+  flex: 1;
   min-height: 0;
   overflow: hidden;
 }
@@ -4582,9 +5033,26 @@ body {
 }
 
 .pill-privacy-dot.is-mic {
-  background: rgba(249, 115, 22, 0.24);
-  color: #fb923c;
-  box-shadow: 0 0 8px rgba(249, 115, 22, 0.45);
+  background: rgba(34, 197, 94, 0.24);
+  color: #4ade80;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.45);
+}
+
+.pill-privacy-dot.is-mic.is-named {
+  width: auto;
+  max-width: 152px;
+  padding: 0 7px 0 5px;
+  gap: 4px;
+}
+
+.pill-privacy-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: #bbf7d0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pill-privacy-dot.is-cam {
@@ -5978,6 +6446,1773 @@ body {
   opacity: 0.72;
   animation: bulbTwinkle 3.2s ease-in-out infinite;
 }
+
+/* ============================================================
+   Настраиваемые вкладки и виджеты (Конструктор Вкладок)
+   ============================================================ */
+
+.tab-composable {
+  height: 100%;
+  min-height: 0;
+}
+
+.tab-composable.is-empty {
+  justify-content: center;
+  align-items: center;
+}
+
+.wg-empty-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 20px;
+  color: var(--text-secondary);
+}
+
+.wg-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wg-empty-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 340px;
+}
+
+.widgets-tab-grid {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: 8px;
+}
+
+.wg-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  border-radius: 15px;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.wg-cell.is-dragging {
+  opacity: 0.72;
+  outline: 1.5px solid var(--accent, #60a5fa);
+  border-radius: 15px;
+}
+
+.wg-cell.is-resizing {
+  outline: 1.5px solid var(--accent, #60a5fa);
+  z-index: 14;
+}
+
+.wg-cell.is-resize-blocked {
+  outline: 1.5px solid #f87171;
+}
+
+.wg-resize-handle {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 12;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  border-radius: 4px;
+  background:
+    linear-gradient(
+      135deg,
+      transparent 45%,
+      rgba(255, 255, 255, 0.52) 46%,
+      rgba(255, 255, 255, 0.52) 55%,
+      transparent 56%,
+      transparent 72%,
+      rgba(255, 255, 255, 0.75) 73%,
+      rgba(255, 255, 255, 0.75) 83%,
+      transparent 84%
+    );
+  transition: opacity 130ms ease;
+}
+
+.wg-cell:hover .wg-resize-handle,
+.wg-cell.is-resizing .wg-resize-handle {
+  opacity: 0.85;
+}
+
+.wg-size-hud {
+  position: absolute;
+  right: 8px;
+  bottom: 20px;
+  z-index: 20;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 17, 24, 0.94);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #eff6ff;
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.wg-cell.is-resize-blocked .wg-size-hud {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.wg-drag-handle {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 10;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(15, 17, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.wg-cell:hover .wg-drag-handle {
+  opacity: 0.85;
+}
+
+.wg-drag-handle:hover {
+  opacity: 1 !important;
+  background: rgba(96, 165, 250, 0.28);
+  color: #eff6ff;
+}
+
+.wg-head {
+  cursor: grab;
+}
+
+.wg-cell.is-full {
+  grid-column: 1 / -1;
+}
+
+.wg-cell.is-half {
+  grid-column: span 1;
+}
+
+.wg-cell > .home-player-slot,
+.wg-cell > .home-tiles-slot,
+.wg-cell > .home-shortcuts-slot,
+.wg-cell > .wg-dock-wrap,
+.wg-cell > .wg-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wg-cell > .wg-card.wg-mini-player {
+  flex-direction: row;
+}
+
+.wg-cell > .home-player-slot > .player-card,
+.wg-cell > .home-tiles-slot > .action-tiles-grid,
+.wg-cell > .home-shortcuts-slot > .shortcuts-dock,
+.wg-cell > .wg-dock-wrap > .shortcuts-dock {
+  height: 100%;
+  min-height: 0;
+}
+
+.wg-cell[data-wg-cols='2'] .action-tiles-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wg-cell[data-wg-rows='1'] .action-tiles-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.wg-cell[data-wg-rows='1'] .action-tile {
+  padding: 3px 6px;
+  gap: 5px;
+  font-size: 10px;
+}
+
+.wg-cell[data-wg-rows='1'] .action-tile-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.wg-cell[data-wg-rows='1'] .player-card,
+.wg-cell[data-wg-rows='2'] .player-card {
+  padding: 8px 11px;
+  gap: 5px;
+}
+
+.wg-cell[data-wg-rows='1'] .player-lyrics-box,
+.wg-cell[data-wg-rows='1'] .player-progress-wrap {
+  display: none;
+}
+
+.wg-cell[data-wg-rows='1'] .player-cover {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.wg-cell[data-wg-rows='1'] .player-source {
+  display: none;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-card {
+  padding: 7px 10px;
+  gap: 4px;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-weather-hours,
+.wg-cell[data-wg-rows='1'] .wg-note-body,
+.wg-cell[data-wg-rows='1'] .wg-mixer-list,
+.wg-cell[data-wg-rows='1'] .wg-disks-list {
+  display: none;
+}
+
+.wg-dock-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0 0 4px 2px;
+}
+
+.wg-card {
+  width: 100%;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wg-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wg-head-val {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-muted {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.wg-icon-btn,
+.wg-link-btn,
+.wg-btn-sm {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  border-radius: 7px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+
+.wg-icon-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wg-link-btn,
+.wg-btn-sm {
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.wg-icon-btn:hover,
+.wg-link-btn:hover,
+.wg-btn-sm:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+}
+
+/* Мини-плеер (#2) */
+.wg-mini-player {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px 11px;
+  overflow: hidden;
+  background: linear-gradient(125deg, rgba(var(--media-glow-1, 59, 130, 246), 0.18), rgba(255, 255, 255, 0.04));
+}
+
+.wg-mini-player-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wg-mini-cover,
+.wg-mini-cover-fallback {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wg-mini-meta {
+  min-width: 0;
+}
+
+.wg-mini-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-mini-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-mini-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.wg-mini-play {
+  width: 28px;
+  height: 28px;
+}
+
+.wg-mini-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wg-mini-vol-pct {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-mini-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.wg-mini-progress-fill {
+  height: 100%;
+  background: var(--accent, #60a5fa);
+  transition: width 220ms linear;
+}
+
+/* Мини-погода (#1) */
+.wg-weather-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wg-weather-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wg-weather-temp {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wg-weather-info {
+  min-width: 0;
+}
+
+.wg-weather-cond {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-weather-feels {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.wg-weather-hours {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.wg-wh-item {
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.wg-wh-t {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.wg-wh-v {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Быстрый микшер (#5) */
+.wg-mixer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wg-mixer-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wg-mixer-mute {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wg-mixer-mute.is-muted {
+  opacity: 0.5;
+  color: #fca5a5;
+}
+
+.wg-app-ico {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.wg-mixer-name {
+  width: 80px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.wg-mixer-range {
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-mixer-pct {
+  width: 30px;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Монитор ПК и диски (#6 + #22) */
+.wg-pc-net {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-pc-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wg-pc-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-pc-stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.wg-pc-stat-row strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-bar,
+.wg-disk-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.wg-bar-fill,
+.wg-disk-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #60a5fa);
+  transition: width 260ms ease;
+}
+
+.wg-bar-fill.is-mid,
+.wg-disk-fill.is-mid {
+  background: #f59e0b;
+}
+
+.wg-bar-fill.is-high,
+.wg-disk-fill.is-high {
+  background: #ef4444;
+}
+
+.wg-pc-bat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.wg-disks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-disk-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: none;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-secondary);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wg-disk-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.wg-disk-name {
+  width: 82px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.wg-disk-bar {
+  flex: 1;
+}
+
+.wg-disk-free {
+  width: 52px;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Закреплённая заметка (#7) */
+.wg-note-body {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+  max-height: 66px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wg-note-append {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.wg-input,
+.wg-num-input {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 4px 8px;
+  outline: none;
+}
+
+.wg-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-input:focus,
+.wg-num-input:focus {
+  border-color: var(--accent, #60a5fa);
+}
+
+.wg-num-input {
+  width: 48px;
+  text-align: center;
+}
+
+/* Быстрые таймеры (#8) */
+.wg-timers-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.wg-chip-btn {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wg-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+}
+
+.wg-chip-btn.is-active {
+  background: rgba(96, 165, 250, 0.24);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #eff6ff;
+}
+
+.wg-timer-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.wg-timers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wg-timer-label {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-timer-clock {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent, #60a5fa);
+}
+
+/* Общие вспомогательные элементы виджетов этапа 2 */
+.wg-cell > .wg-card {
+  overflow: hidden;
+}
+
+.wg-inline-add {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+.wg-mini-del {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.wg-mini-del:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+.wg-chip-btn.is-accent {
+  background: rgba(96, 165, 250, 0.2);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #dbeafe;
+}
+
+/* #16 Мини-список дел (To-Do) */
+.wg-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+}
+
+.wg-todo-check {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: #0b1120;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.wg-todo-check.is-done {
+  background: var(--accent, #60a5fa);
+  border-color: var(--accent, #60a5fa);
+}
+
+.wg-todo-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-todo-row.is-done .wg-todo-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* #17 Трекер привычек */
+.wg-habits-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-habit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  max-width: 100%;
+}
+
+.wg-habit-chip.is-done {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.14);
+}
+
+.wg-habit-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 1px 3px;
+  min-width: 0;
+}
+
+.wg-habit-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #052e16;
+}
+
+.wg-habit-chip.is-done .wg-habit-dot {
+  background: #34d399;
+  border-color: #34d399;
+}
+
+.wg-habit-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-habit-streak {
+  font-size: 10px;
+  font-weight: 600;
+  color: #34d399;
+  font-variant-numeric: tabular-nums;
+}
+
+/* #18 Обратный отсчёт до даты */
+.wg-cd-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+}
+
+.wg-cd-days {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent, #60a5fa);
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-cd-date {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-cd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* #19 Отдых глаз 20-20-20 */
+.wg-eyebreak.is-rest {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.wg-eye-phase {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.wg-eyebreak.is-rest .wg-eye-phase {
+  color: #6ee7b7;
+}
+
+.wg-eye-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wg-eye-clock {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.wg-eyebreak.is-rest .wg-eye-clock {
+  color: #6ee7b7;
+}
+
+.wg-eye-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wg-eye-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.wg-mini-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.wg-mini-pill.is-active {
+  background: rgba(96, 165, 250, 0.22);
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #eff6ff;
+}
+
+/* #20 Произвольные счётчики Tally */
+.wg-tally-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-tally-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wg-tally-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-tally-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wg-tally-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.wg-tally-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.wg-tally-val {
+  min-width: 22px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* #21 Рулетка / Случайный выбор */
+.wg-rand-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wg-rand-res {
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-rand-res.is-idle {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.wg-rand-kind {
+  color: var(--accent, #60a5fa);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.wg-rand-options {
+  margin-top: auto;
+}
+
+/* Компактная адаптация карточек при сужении до 1 строки высоты */
+.wg-cell[data-wg-rows='1'] .wg-cd-days {
+  font-size: 16px;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-eye-clock {
+  font-size: 15px;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-eye-presets,
+.wg-cell[data-wg-rows='1'] .wg-rand-options {
+  display: none;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-todo-list,
+.wg-cell[data-wg-rows='1'] .wg-habits-list,
+.wg-cell[data-wg-rows='1'] .wg-tally-list {
+  gap: 2px;
+}
+
+/* ===== Системные виджеты этапа 3 ===== */
+
+/* Кнопка подтверждения завершения процесса (#23 и #33) */
+.wg-kill-btn {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.wg-kill-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.wg-kill-btn.is-confirm {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(248, 113, 113, 0.9);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 0 5px;
+}
+
+/* #23 Топ-5 процессов */
+.wg-proc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-proc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+}
+
+.wg-proc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-proc-stat {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent, #60a5fa);
+  min-width: 34px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.wg-proc-stat.is-ram {
+  color: var(--text-secondary);
+  min-width: 44px;
+}
+
+/* #25 Таймер сна и выключения ПК */
+.wg-power.is-armed {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.wg-power-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fcd34d;
+  white-space: nowrap;
+}
+
+.wg-power-armed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.wg-power-clock {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fde68a;
+  line-height: 1.1;
+}
+
+.wg-btn-sm.is-danger {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.48);
+  color: #fecaca;
+}
+
+.wg-power-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  margin-top: auto;
+}
+
+.wg-power-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* #26 Корзина и Temp */
+.wg-clean-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+}
+
+.wg-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wg-clean-info {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wg-clean-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.wg-clean-val {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* #27 Переключатель аудиовыхода */
+.wg-audio-out-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-audio-out-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wg-audio-out-row:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+.wg-audio-out-row.is-active {
+  background: rgba(96, 165, 250, 0.18);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #eff6ff;
+  font-weight: 600;
+}
+
+.wg-audio-out-ico {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.wg-audio-out-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-audio-out-check {
+  display: inline-flex;
+  color: var(--accent, #60a5fa);
+  flex-shrink: 0;
+}
+
+/* #28 Статус GPU */
+.wg-gpu-temp {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fbbf24;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.wg-gpu-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.wg-mon-val.is-wide {
+  min-width: 58px;
+}
+
+/* #33 Локальные открытые порты */
+.wg-ports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-port-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  min-width: 0;
+}
+
+.wg-port-num {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+  color: #34d399;
+  min-width: 44px;
+  flex-shrink: 0;
+}
+
+.wg-port-proc {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-proc-list,
+.wg-cell[data-wg-rows='1'] .wg-ports-list,
+.wg-cell[data-wg-rows='1'] .wg-audio-out-list {
+  gap: 2px;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-power-clock {
+  font-size: 15px;
+}
+
+/* ===== Виджеты этапа 4 ===== */
+
+.idle-currency {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+/* #30 Курсы валют и крипты */
+.wg-fx-pill-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #fde68a;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.wg-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-fx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wg-fx-item.is-crypto {
+  background: rgba(96, 165, 250, 0.07);
+}
+
+.wg-fx-sym {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.wg-fx-val {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* #36 Генератор паролей и UUID */
+.wg-gen-out-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wg-gen-value {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(0, 0, 0, 0.28);
+  color: #bfdbfe;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.wg-gen-value:hover {
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #eff6ff;
+}
+
+.wg-gen-opts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+}
+
+/* #40 Shell-макросы */
+.wg-macro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-macro-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wg-macro-run {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wg-macro-run:hover {
+  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.36);
+}
+
+.wg-macro-run:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.wg-macro-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-macro-sh {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent, #60a5fa);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(96, 165, 250, 0.14);
+  flex-shrink: 0;
+}
+
+.wg-macro-in-name {
+  max-width: 84px;
+}
+
+/* #41 Эмбиент-шум */
+.wg-ambient.is-playing {
+  border-color: rgba(96, 165, 250, 0.42);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.wg-ambient-tracks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wg-ambient-vol {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* #42 Быстрые веб-закладки */
+.wg-bm-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-bm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  max-width: 100%;
+}
+
+.wg-bm-link {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.wg-bm-link:hover {
+  color: #bfdbfe;
+}
+
+/* #44 Мини-хаб Steam */
+.wg-steam-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wg-steam-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.wg-steam-row:hover {
+  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.36);
+}
+
+.wg-steam-row.is-running {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.wg-steam-play {
+  color: var(--accent, #60a5fa);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.wg-steam-row.is-running .wg-steam-play {
+  color: #34d399;
+}
+
+.wg-steam-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-steam-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.wg-steam-row.is-running .wg-steam-meta {
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-fx-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.wg-cell[data-wg-rows='1'] .wg-gen-opts,
+.wg-cell[data-wg-rows='1'] .wg-ambient-vol {
+  display: none;
+}
+
+
+
 
 
 

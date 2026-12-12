@@ -179,17 +179,48 @@ pub fn configure_island_window(app: &AppHandle, window: &WebviewWindow) -> Resul
 }
 
 /// Выбирает целевой монитор по настройке preferred_monitor (с безопасным откатом на основной)
-/// и ставит окно ровно по центру верхней кромки с учётом DPI целевого монитора
+/// и ставит окно согласно настройке island_position с учётом DPI целевого монитора
 pub fn center_window_top_for_app(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
-    let preferred = app
+    let (preferred, pos_cfg) = app
         .try_state::<Mutex<crate::settings::AppConfig>>()
-        .and_then(|s| s.lock().ok().map(|cfg| cfg.preferred_monitor.clone()))
+        .and_then(|s| {
+            s.lock()
+                .ok()
+                .map(|cfg| (cfg.preferred_monitor.clone(), cfg.island_position.clone()))
+        })
         .unwrap_or_default();
 
-    center_window_top_with_pref(window, &preferred)
+    center_window_top_with_pref(window, &preferred, &pos_cfg)
 }
 
-fn center_window_top_with_pref(window: &WebviewWindow, preferred: &str) -> Result<(), String> {
+fn compute_window_xy(
+    mon_pos: PhysicalPosition<i32>,
+    mon_w: i32,
+    mon_h: i32,
+    win_w: i32,
+    target_scale: f64,
+    pos_cfg: &crate::settings::IslandPositionConfig,
+) -> (i32, i32) {
+    let base_x = match pos_cfg.anchor.as_str() {
+        "left" => mon_pos.x,
+        "right" => mon_pos.x + (mon_w - win_w),
+        _ => mon_pos.x + ((mon_w - win_w) / 2),
+    };
+    let shift_x = ((pos_cfg.offset_x.clamp(-800, 800) as f64) * target_scale).round() as i32;
+    let max_x = mon_pos.x + (mon_w - win_w).max(0);
+    let clamped_x = (base_x + shift_x).clamp(mon_pos.x, max_x.max(mon_pos.x));
+
+    let shift_y = ((pos_cfg.offset_y.clamp(0, 300) as f64) * target_scale).round() as i32;
+    let max_y = mon_pos.y + (mon_h - 120).max(0);
+    let clamped_y = (mon_pos.y + shift_y).clamp(mon_pos.y, max_y.max(mon_pos.y));
+    (clamped_x, clamped_y)
+}
+
+fn center_window_top_with_pref(
+    window: &WebviewWindow,
+    preferred: &str,
+    pos_cfg: &crate::settings::IslandPositionConfig,
+) -> Result<(), String> {
     let pref = preferred.trim();
     let target_monitor = if !pref.is_empty() && pref != "primary" {
         let all = window.available_monitors().unwrap_or_default();
@@ -229,8 +260,14 @@ fn center_window_top_with_pref(window: &WebviewWindow, preferred: &str) -> Resul
         current_width
     };
 
-    let x = mon_pos.x + ((mon_size.width as i32 - win_width) / 2);
-    let y = mon_pos.y;
+    let (x, y) = compute_window_xy(
+        *mon_pos,
+        mon_size.width as i32,
+        mon_size.height as i32,
+        win_width,
+        target_scale,
+        pos_cfg,
+    );
 
     window
         .set_position(Position::Physical(PhysicalPosition::new(x, y)))
@@ -239,9 +276,16 @@ fn center_window_top_with_pref(window: &WebviewWindow, preferred: &str) -> Resul
     // После смены монитора с другим DPI Windows может изменить фактическую ширину окна —
     // делаем мгновенную доводку по уже обновлённому outer_size().
     if let Ok(actual_size) = window.outer_size() {
-        let final_x = mon_pos.x + ((mon_size.width as i32 - actual_size.width as i32) / 2);
-        if (final_x - x).abs() > 1 {
-            let _ = window.set_position(Position::Physical(PhysicalPosition::new(final_x, y)));
+        let (final_x, final_y) = compute_window_xy(
+            *mon_pos,
+            mon_size.width as i32,
+            mon_size.height as i32,
+            actual_size.width as i32,
+            target_scale,
+            pos_cfg,
+        );
+        if (final_x - x).abs() > 1 || (final_y - y).abs() > 1 {
+            let _ = window.set_position(Position::Physical(PhysicalPosition::new(final_x, final_y)));
         }
     }
 

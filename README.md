@@ -32,17 +32,18 @@
 ### Пилюля (Idle, Compact player, Notification)
 - **Основное:** часы, текущая погода, заряд батареи ноутбука (автоматически скрывается на ПК), реальный заряд Bluetooth-наушников и аксессуаров, опционально CPU / RAM / скорость сети.
 - **Музыка:** мини-обложка и анимированный эквалайзер, всплывающий мини-плеер при смене трека, живая строка синхронизированного текста песни (LRCLIB), пульсация края острова в такт музыке.
-- **Системные индикаторы:** занятость микрофона и камеры, раскладка клавиатуры и `Caps Lock`, прогресс активных загрузок (браузеры и Steam), уведомления Windows, короткий бейдж «Скопировано», запущенная игра Steam и статус OBS Studio, кольцо прогресса активного таймера.
+- **Системные индикаторы:** live-индикатор занятости микрофона (WASAPI) и камеры (в зелёном цвете при активности, скрывается в покое + кратковременное уведомление с именем приложения для микрофона), раскладка клавиатуры и `Caps Lock`, прогресс активных загрузок (браузеры и Steam), уведомления Windows, короткий бейдж «Скопировано», опциональный курс валют / крипты, запущенная игра Steam и статус OBS Studio, кольцо прогресса активного таймера.
 - **Жильцы пилюли:** 13 оригинальных векторных персонажей слева с краю пилюли (Глазки, Искорка, Пиксель, Ночной котик, Снеговичок, Человечек, Маятник, Лава-лампа, Кардио, Огонёк Люмен, Робот Байт, Кибер-лисёнок, Аксолотль Луна) + классический режим. Глаза следят за курсором по всему экрану, персонажи реагируют на музыку и события, а цвет настраивается готовыми пресетами и по коду RGB.
 - **Сезонный режим:** лёгкая гирлянда и мягкий снегопад (авто зимой / всегда / выкл).
 
-### Вкладки раскрытой панели
-- **Главная:**
-  - Большой медиаплеер (Windows GSMTC — работает с любыми плеерами и браузерами, Core Audio громкость, перемотка, подсветка от доминирующего цвета обложки, синхронизированный текст LRCLIB).
-  - Ряд ярлыков приложений с системными иконками, добавлением через drag-and-drop или проводник и сортировкой перетаскиванием.
-  - Плитки быстрых действий: **Область** (скриншот + редактор разметки с карандашом, стрелкой, прямоугольником, текстом, маркером, размытием, Undo/Redo, копированием, сохранением и закреплением поверх экрана), **Весь экран**, **QR-код**, **Текст с экрана (Windows OCR)**, **Пипетка (лупа)**, **Запись экрана (H.264 MP4)**, **Голос в текст**, **Командная строка**.
+### Вкладки раскрытой панели и Конструктор
+- **Главная (конструктор сетки 2×4):**
+  - Гибкая 2-колоночная сетка с перетаскиванием блоков мышкой (drag-and-drop) и изменением размера (ширина `1x`/`2x` и растяжение по высоте `1–4` строки).
+  - По умолчанию: большой медиаплеер (Windows GSMTC, Core Audio громкость, перемотка, подсветка от обложки, текст LRCLIB), плитки быстрых действий (**Область** с редактором разметки, **Весь экран**, **QR-код**, **Текст с экрана (Windows OCR)**, **Пипетка (лупа)**, **Запись экрана (H.264 MP4)**, **Голос в текст**, **Командная строка**) и ряд ярлыков приложений с системными иконками.
+  - Можно свободно заменять и комбинировать десятки модульных виджетов (см. **Конструктор Вкладок** ниже).
+- **Свои вкладки и библиотека виджетов:** создание пользовательских вкладок с произвольным названием и иконкой, скрытие/перестановка стандартных вкладок. Доступные виджеты: мини-погода, быстрый микшер звука, монитор ПК и дисков, закреплённая заметка, быстрые таймеры, секундомер, Pomodoro-таймер, быстрый калькулятор, мини-буфер, мини-полка, пипетка и палитра, системные тумблеры, счётчики привычек/кликер, чеклист задач, курсы валют и крипты (с выводом выбранной пары в пилюлю), цитата/фокус дня и др.
 - **Погода:** источник Open-Meteo без API-ключей, автоопределение города по IP или ручной выбор, прогноз по часам и на 7 дней, 6 карточек (ветер, влажность, давление, восход/закат, осадки, УФ-индекс), предупреждение о дожде в ближайший час, тематический фон.
-- **Чат:** встроенные веб-версии ИИ (ChatGPT, Gemini, DeepSeek и произвольные URL из настроек) в отдельном профиле WebView2 с сохранением авторизации и ленивой загрузкой (0% нагрузки до открытия).
+- **Чат:** встроенные веб-версии ИИ (ChatGPT, Gemini, DeepSeek и произвольные URL из настроек) в отдельном профиле WebView2 с ленивой загрузкой **плюс нативный чат Gemini API** (стриминг ответов, выбор модели и загрузка актуальных моделей, прикрепление и вставка изображений из буфера, копирование сообщений и всего диалога).
 - **Буфер обмена:** локальная история текста, ссылок, картинок и видеозаписей экрана, фильтр паролей и исключённых процессов, поиск, закрепление, вставка кликом в предыдущее активное окно без потери фокуса.
 - **Текст:** редактор с 15 преобразованиями (регистр, очистка переносов/пробелов/пустых строк, сортировка, удаление дублей, JSON, Base64, транслит, исправление раскладки), переводчик без ключей с кэшем и прямой переход из OCR.
 - **Полка:** перетаскивание файлов на остров и нативное вытаскивание в любые программы Windows (OLE `DoDragDrop`).
@@ -55,7 +56,7 @@
 - **Командная строка (`Alt+Space`):** поиск программ и файлов, калькулятор, конвертация единиц и валют, таймеры и напоминания фразой, яркость.
 - **Глобальное исправление раскладки (`Ctrl+Shift+L`):** исправляет выделенный текст или последнее слово (`ghbdtn` → `привет`) в любом окне.
 - **Голос в текст (`Ctrl+Shift+M`):** запуск встроенного голосового ввода Windows.
-- **Настройки и системный трей:** 7 разделов, 4 темы, акцентный цвет, масштаб и скорость пружин, выбор монитора и автоматическая адаптация к разному DPI / смене разрешения, настройка всех хоткеев и автозапуск с Windows.
+- **Настройки и системный трей:** 8 разделов (включая **Конструктор Вкладок** и тонкую настройку положения островка с привязкой и смещением X/Y), 4 темы, акцентный цвет, масштаб и скорость пружин, выбор монитора и автоматическая адаптация к разному DPI / смене разрешения, настройка всех хоткеев и автозапуск с Windows.
 
 ---
 
@@ -121,9 +122,9 @@ pnpm tauri build --no-bundle
 > **Disclaimer:** Winlet is inspired by the dynamic island concept and is **not affiliated with or endorsed by** any other similar applications. All source code, UI, animations, and vector character art are written from scratch.
 
 ### Highlights
-- **Pill & Dwellers:** clock, Open-Meteo weather, laptop & Bluetooth battery, optional CPU/RAM/network, privacy (mic/cam), keyboard layout & Caps Lock, browser/Steam downloads, Steam/OBS status, LRCLIB synced lyrics, music-reactive edge pulse, and 13 original vector characters sitting on the left edge of the pill whose eyes track your cursor across the screen (with preset + RGB color customization).
-- **Expanded Panel Tabs:** Home (GSMTC media player + Core Audio volume, app shortcuts dock, screenshot region editor, fullscreen capture, QR scanner, Windows OCR, color picker, H.264 MP4 screen recorder, voice typing), Weather, built-in AI Web Chat, Clipboard History (with password filter & no-focus paste), Text Tools & Translator, File Shelf (OLE drag-out), Notes & Timers, System Control (Wi-Fi, Bluetooth, per-monitor brightness, per-app volume mixer), Phone LAN Bridge (QR + local Wi-Fi transfer), and AI Agents hook panel (Antigravity / OpenCode).
-- **Global Productivity:** Command Palette (`Alt+Space`), global keyboard layout fixer (`Ctrl+Shift+L`), voice typing (`Ctrl+Shift+M`), multi-monitor & mixed-DPI auto-recentering, single-instance guard, system tray, and autostart.
+- **Pill & Dwellers:** clock, Open-Meteo weather, laptop & Bluetooth battery, optional CPU/RAM/network/currency ticker, live green mic (WASAPI) & camera privacy indicators (hidden when idle), keyboard layout & Caps Lock, browser/Steam downloads, Steam/OBS status, LRCLIB synced lyrics, music-reactive edge pulse, and 13 original vector characters sitting on the left edge of the pill whose eyes track your cursor across the screen (with preset + RGB color customization).
+- **Expanded Panel & Tab Builder:** drag-and-resize 2×4 Home grid & Custom Tabs with modular widgets (media player, quick actions, shortcuts dock, mini weather, per-app volume mixer, PC/disk monitor, pinned note, timers/Pomodoro/stopwatch, quick calculator, currencies/crypto, checklists, habit counters, etc.), Weather, built-in AI Web Chat + native Gemini API chat (streaming, model selector, image attachments, copy chat), Clipboard History (with password filter & no-focus paste), Text Tools & Translator, File Shelf (OLE drag-out), Notes & Timers, System Control, Phone LAN Bridge, and AI Agents hook panel.
+- **Global Productivity:** Command Palette (`Alt+Space`), global keyboard layout fixer (`Ctrl+Shift+L`), voice typing (`Ctrl+Shift+M`), island screen positioning (`anchor` + X/Y offsets), multi-monitor & mixed-DPI auto-recentering, single-instance guard, system tray, and autostart.
 
 ### Requirements & Build
 - **OS:** Windows 10 (1903+) / Windows 11 (x64) with Microsoft Edge WebView2 Runtime.

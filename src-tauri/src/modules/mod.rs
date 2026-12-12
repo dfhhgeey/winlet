@@ -15,3 +15,4 @@ pub mod stats;
 pub mod text_tools;
 pub mod voice;
 pub mod weather;
+pub mod widgets;

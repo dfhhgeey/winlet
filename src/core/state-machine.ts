@@ -122,8 +122,15 @@ export class IslandController {
 
   public updateConfig(config: AppConfig): void {
     const prevScale = this.config.pill_scale ?? 1.0;
+    const prevAnchor = this.config.island_position?.anchor || 'center';
     this.config = config;
     const nextScale = config.pill_scale ?? 1.0;
+    const nextAnchor = config.island_position?.anchor || 'center';
+    if (nextAnchor !== prevAnchor) {
+      const target = this.getGeometry(this.state);
+      this.applyFrame(this.widthSpring.value, this.heightSpring.value, this.radiusSpring.value, 0);
+      this.syncHitRegion(target.width, target.height, this.state === 'expanded');
+    }
     if (Math.abs(nextScale - prevScale) > 0.005 && this.state === 'idle') {
       const target = this.getGeometry('idle');
       this.widthSpring.setTarget(target.width);
@@ -518,13 +525,20 @@ export class IslandController {
     this.startLoop();
   }
 
+  private getHorizontalX(width: number): number {
+    const anchor = this.config.island_position?.anchor || 'center';
+    if (anchor === 'left') return 8;
+    if (anchor === 'right') return Math.max(8, CANVAS_WIDTH - width - 8);
+    return (CANVAS_WIDTH - width) / 2;
+  }
+
   // Возвращает текущую геометрию острова (удобно для обновления гирлянды при смене настроек)
   public getCurrentGeometry(): { x: number; y: number; width: number; height: number; radius: number } {
     const width = this.widthSpring.value;
     const height = this.heightSpring.value;
     const radius = this.radiusSpring.value;
     return {
-      x: (CANVAS_WIDTH - width) / 2,
+      x: this.getHorizontalX(width),
       y: ISLAND_TOP_Y,
       width,
       height,
@@ -533,7 +547,7 @@ export class IslandController {
   }
 
   private applyFrame(width: number, height: number, radius: number, waveAmp: number): void {
-    const x = (CANVAS_WIDTH - width) / 2;
+    const x = this.getHorizontalX(width);
     const y = ISLAND_TOP_Y;
 
     const path = buildLiquidIslandPath(x, y, width, height, radius, waveAmp);
@@ -555,7 +569,7 @@ export class IslandController {
   }
 
   private syncHitRegion(width: number, height: number, expanded: boolean): void {
-    const x = (CANVAS_WIDTH - width) / 2;
+    const x = this.getHorizontalX(width);
     void updateHitRegion(x, ISLAND_TOP_Y, width, height, expanded);
   }
 }

@@ -10,14 +10,19 @@ import {
   SKIN_COLOR_PRESETS,
 } from '../core/skins';
 import {
+  DEFAULT_TABS_CONFIG,
+  geminiListModels,
   getConfig,
   getIslandHidden,
+  getNotesData,
   getShortcuts,
   listMonitors,
   listenConfigUpdated,
   listenShortcutsUpdated,
   listenVisibilityChanged,
+  openExternalTarget,
   pickAndAddShortcut,
+  pickCustomShortcutEntry,
   recenterIsland,
   removeShortcut,
   searchWeatherCities,
@@ -26,19 +31,39 @@ import {
   updateClipboardConfig,
   updateGeneralSettings,
   updatePillConfig,
+  updateTabsConfig,
   updateWeatherConfig,
 } from '../core/ipc';
 import type {
   AppConfig,
   AppShortcut,
   CitySearchResult,
+  CustomTabConfig,
+  GeminiModelInfo,
   MonitorEntry,
+  NotesData,
   PillWidgetsConfig,
+  TabsConfig,
+  TabWidgetInstance,
+  TabWidgetKind,
 } from '../core/types';
+import { ACTION_TILE_CATALOG, type ActionTileId } from '../modules/launcher';
+import { WIDGET_CATALOG } from '../modules/widgets';
+import {
+  canAddWidgetToGrid,
+  canResizeWidgetInGrid,
+  getDefaultWidgetDimensions,
+  getWidgetCols,
+  getWidgetRows,
+  simulateWidgetGrid,
+  WIDGET_GRID_TOTAL_CELLS,
+} from '../modules/widgets/grid';
 import { icons } from '../ui/icons';
+import { CUSTOM_TAB_ICONS, getCustomTabIconSvg, TABS } from '../ui/tabs';
 
 type SectionId =
   | 'general'
+  | 'builder'
   | 'appearance'
   | 'pill'
   | 'weather'
@@ -48,8 +73,9 @@ type SectionId =
 
 const SECTIONS: Array<{ id: SectionId; label: string; icon: string }> = [
   { id: 'general', label: 'Общие', icon: icons.settings(15) },
+  { id: 'builder', label: 'Конструктор Вкладок', icon: icons.sliders(15) },
   { id: 'appearance', label: 'Оформление', icon: icons.sparkles(15) },
-  { id: 'pill', label: 'Пилюля', icon: icons.sliders(15) },
+  { id: 'pill', label: 'Пилюля', icon: icons.activity(15) },
   { id: 'weather', label: 'Погода', icon: icons.weather(15) },
   { id: 'apps', label: 'Ярлыки и Чат', icon: icons.chat(15) },
   { id: 'clipboard', label: 'Буфер обмена', icon: icons.clipboard(15) },
@@ -124,8 +150,15 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   let config: AppConfig = await getConfig();
   let shortcuts: AppShortcut[] = await getShortcuts();
   let monitors: MonitorEntry[] = await listMonitors();
+  let notesData: NotesData = await getNotesData().catch(() => ({ folders: [], notes: [] }));
   let islandHidden = await getIslandHidden();
   let activeSection: SectionId = 'general';
+  let builderTargetTab = 'home';
+  let builderNewTabIcon = 'sparkles';
+  let builderNewTabName = '';
+  let geminiKeyVisible = false;
+  let geminiModelsList: GeminiModelInfo[] = [];
+  let geminiModelsBusy = false;
   let cityQuery = '';
   let cityResults: CitySearchResult[] = [];
   let citySearchTimer: number | null = null;
@@ -149,6 +182,19 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   };
 
   const renderSection = (): string => {
+    const pos = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
+    const getTabsCfg = (): TabsConfig => ({
+      order: config.tabs?.order?.length ? [...config.tabs.order] : [...DEFAULT_TABS_CONFIG.order],
+      hidden_tabs: [...(config.tabs?.hidden_tabs || [])],
+      home_widgets: Array.isArray(config.tabs?.home_widgets)
+        ? config.tabs!.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } }))
+        : DEFAULT_TABS_CONFIG.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+      custom_tabs: (config.tabs?.custom_tabs || []).map((ct) => ({
+        ...ct,
+        widgets: (ct.widgets || []).map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+      })),
+    });
+
     switch (activeSection) {
       case 'general':
         return `
@@ -179,13 +225,65 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 ${islandHidden ? 'Показать остров' : 'Скрыть остров'}
               </button>
             </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-title">Положение островка на экране</div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">Привязка по горизонтали</div>
+                <div class="settings-row-desc">Выравнивает пилюлю и направление раскрытия панели.</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                ${[
+                  { id: 'left', label: 'Слева' },
+                  { id: 'center', label: 'По центру' },
+                  { id: 'right', label: 'Справа' },
+                ]
+                  .map(
+                    (a) => `
+                    <button
+                      type="button"
+                      class="st-preset-btn ${(pos.anchor || 'center') === a.id ? 'is-active' : ''}"
+                      data-st-pos-anchor="${a.id}"
+                    >${a.label}</button>
+                  `,
+                  )
+                  .join('')}
+              </div>
+            </div>
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Положение по центру экрана</div>
-                <div class="settings-row-desc">Остров сам перецентрируется при смене разрешения, DPI или мониторов.</div>
+                <div class="settings-row-label">Смещение по горизонтали (X)</div>
+                <div class="settings-row-desc">Сдвиг влево или вправо в пределах экрана.</div>
               </div>
-              <button type="button" id="btn-st-recenter" class="st-btn">Перецентрировать</button>
+              <div class="st-slider-group">
+                <input type="range" id="sl-pos-offset-x" class="st-slider" min="-500" max="500" step="10" value="${pos.offset_x}" />
+                <span class="st-slider-val" id="val-pos-offset-x">${pos.offset_x > 0 ? `+${pos.offset_x}` : pos.offset_x} px</span>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">Отступ от верхнего края (Y)</div>
+                <div class="settings-row-desc">Удобно, если нужно сдвинуть остров чуть ниже.</div>
+              </div>
+              <div class="st-slider-group">
+                <input type="range" id="sl-pos-offset-y" class="st-slider" min="0" max="200" step="4" value="${pos.offset_y}" />
+                <span class="st-slider-val" id="val-pos-offset-y">${pos.offset_y} px</span>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">Выравнивание и сброс</div>
+                <div class="settings-row-desc">Остров сам пересчитывает позицию при смене DPI или подключении мониторов.</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                <button type="button" id="btn-st-recenter" class="st-btn">Пересчитать</button>
+                <button type="button" id="btn-st-pos-reset" class="st-btn">По центру (0, 0)</button>
+              </div>
             </div>
           </div>
 
@@ -228,6 +326,353 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             </div>
           </div>
         `;
+
+      case 'builder': {
+        const tabsCfg = getTabsCfg();
+        const tabMetaMap = new Map<string, { id: string; label: string; icon: string; isCustom: boolean }>();
+        for (const t of TABS) {
+          tabMetaMap.set(t.id, { id: t.id, label: t.label, icon: t.icon, isCustom: false });
+        }
+        for (const ct of tabsCfg.custom_tabs) {
+          tabMetaMap.set(ct.id, {
+            id: ct.id,
+            label: ct.label,
+            icon: getCustomTabIconSvg(ct.icon, 12),
+            isCustom: true,
+          });
+        }
+        const orderedEntries = tabsCfg.order
+          .filter((id) => tabMetaMap.has(id))
+          .map((id) => tabMetaMap.get(id)!);
+        for (const entry of tabMetaMap.values()) {
+          if (!orderedEntries.some((o) => o.id === entry.id)) {
+            orderedEntries.push(entry);
+          }
+        }
+        const hiddenSet = new Set(tabsCfg.hidden_tabs);
+        const visibleCount = orderedEntries.filter((e) => !hiddenSet.has(e.id)).length;
+
+        const editableTabs: Array<{ id: string; label: string; isCustom: boolean; custom?: CustomTabConfig }> = [
+          { id: 'home', label: 'Главная', isCustom: false },
+          ...tabsCfg.custom_tabs.map((ct) => ({ id: ct.id, label: ct.label, isCustom: true, custom: ct })),
+        ];
+        if (!editableTabs.some((t) => t.id === builderTargetTab)) {
+          builderTargetTab = 'home';
+        }
+        const currentTargetMeta = editableTabs.find((t) => t.id === builderTargetTab)!;
+        const targetWidgets: TabWidgetInstance[] =
+          builderTargetTab === 'home'
+            ? tabsCfg.home_widgets
+            : currentTargetMeta.custom?.widgets || [];
+        const gridSim = simulateWidgetGrid(targetWidgets);
+
+        return `
+          <h2 class="settings-page-title">Конструктор Вкладок</h2>
+          <p class="settings-page-sub">Отключайте лишние вкладки, меняйте их порядок, пересобирайте «Главную» и создавайте свои вкладки.</p>
+
+          <div class="settings-card">
+            <div class="settings-card-title">Вкладки панели (видимость и порядок)</div>
+            <div class="tb-tabs-list tb-tabs-grid">
+              ${orderedEntries
+                .map((entry, idx) => {
+                  const isHidden = hiddenSet.has(entry.id);
+                  const disableHide = !isHidden && visibleCount <= 1;
+                  const canEditBlocks = entry.id === 'home' || entry.isCustom;
+                  return `
+                    <div class="tb-tab-row ${isHidden ? 'is-hidden' : ''}">
+                      <div class="tb-tab-left">
+                        <span class="tb-tab-ico">${entry.icon}</span>
+                        <span class="tb-tab-name">${escapeHtml(entry.label)}</span>
+                        ${entry.isCustom ? '<span class="tb-badge">Своя</span>' : ''}
+                      </div>
+                      <div class="tb-tab-actions">
+                        ${
+                          canEditBlocks
+                            ? `<button type="button" class="st-btn tb-mini-btn ${builderTargetTab === entry.id ? 'is-accent' : ''}" data-tb-focus="${escapeHtml(entry.id)}" title="Настроить блоки">Блоки</button>`
+                            : ''
+                        }
+                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="up:${escapeHtml(entry.id)}" ${idx === 0 ? 'disabled' : ''} title="Выше">↑</button>
+                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="down:${escapeHtml(entry.id)}" ${idx === orderedEntries.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
+                        ${
+                          entry.isCustom
+                            ? `<button type="button" class="st-btn is-danger tb-icon-btn" data-tb-delete="${escapeHtml(entry.id)}" title="Удалить вкладку">×</button>`
+                            : ''
+                        }
+                        <button
+                          type="button"
+                          class="st-switch ${!isHidden ? 'is-on' : ''}"
+                          data-tb-toggle="${escapeHtml(entry.id)}"
+                          ${disableHide ? 'disabled title="Нельзя скрыть последнюю вкладку"' : 'title="Показывать на панели"'}
+                        ></button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+
+            <div class="tb-create-box">
+              <div class="tb-create-title">Создать свою вкладку</div>
+              <div class="tb-create-row">
+                <input
+                  type="text"
+                  id="input-tb-new-label"
+                  class="st-input"
+                  value="${escapeHtml(builderNewTabName)}"
+                  placeholder="Название (например: Работа, Игры, Система)..."
+                />
+                <button type="button" id="btn-tb-create-tab" class="st-btn is-primary">Добавить вкладку</button>
+              </div>
+              <div class="tb-icons-row">
+                ${CUSTOM_TAB_ICONS.map(
+                  (ic) => `
+                  <button
+                    type="button"
+                    class="tb-ico-pick ${builderNewTabIcon === ic.id ? 'is-active' : ''}"
+                    data-tb-new-icon="${ic.id}"
+                    title="${ic.label}"
+                  >${ic.render(14)}</button>
+                `,
+                ).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card" id="tb-editor-card">
+            <div class="settings-row" style="padding:0 0 6px 0">
+              <div class="settings-row-info">
+                <div class="settings-card-title" style="margin:0">
+                  Содержимое вкладки
+                  <span class="tb-cap-pill ${gridSim.usedCells >= WIDGET_GRID_TOTAL_CELLS ? 'is-full' : ''}">
+                    Сетка 2×4: ${gridSim.usedCells}/${WIDGET_GRID_TOTAL_CELLS} яч.
+                  </span>
+                </div>
+              </div>
+              ${
+                builderTargetTab === 'home'
+                  ? `<button type="button" id="btn-tb-reset-home" class="st-btn">Сбросить «Главную»</button>`
+                  : ''
+              }
+            </div>
+
+            <div class="st-presets" style="margin-top:0">
+              ${editableTabs
+                .map(
+                  (t) => `
+                  <button
+                    type="button"
+                    class="st-preset-btn ${builderTargetTab === t.id ? 'is-active' : ''}"
+                    data-tb-target="${escapeHtml(t.id)}"
+                  >${escapeHtml(t.label)}</button>
+                `,
+                )
+                .join('')}
+            </div>
+
+            ${
+              currentTargetMeta.isCustom && currentTargetMeta.custom
+                ? `
+                  <div class="tb-custom-meta">
+                    <input
+                      type="text"
+                      id="input-tb-rename-label"
+                      class="st-input"
+                      value="${escapeHtml(currentTargetMeta.custom.label)}"
+                      placeholder="Название вкладки"
+                    />
+                    <div class="tb-icons-row">
+                      ${CUSTOM_TAB_ICONS.map(
+                        (ic) => `
+                        <button
+                          type="button"
+                          class="tb-ico-pick ${currentTargetMeta.custom?.icon === ic.id ? 'is-active' : ''}"
+                          data-tb-edit-icon="${ic.id}"
+                          title="${ic.label}"
+                        >${ic.render(13)}</button>
+                      `,
+                      ).join('')}
+                    </div>
+                  </div>
+                `
+                : ''
+            }
+
+            <div class="tb-widgets-list tb-widgets-grid">
+              ${
+                targetWidgets.length === 0
+                  ? '<div class="st-empty-hint tb-grid-empty">На этой вкладке пока нет блоков. Выберите виджеты ниже, чтобы добавить их.</div>'
+                  : targetWidgets
+                      .map((w) => {
+                        const meta = WIDGET_CATALOG.find((c) => c.kind === w.kind);
+                        const label = meta?.label || w.kind;
+                        let extraHtml = '';
+
+                        if (w.kind === 'action_tiles') {
+                          const saved = Array.isArray(w.settings?.tiles)
+                            ? (w.settings!.tiles as ActionTileId[])
+                            : [];
+                          const activeSet =
+                            saved.length > 0
+                              ? new Set<string>(saved)
+                              : new Set<string>(ACTION_TILE_CATALOG.map((t) => t.id));
+                          extraHtml = `
+                            <div class="tb-wg-sub">
+                              <div class="tb-wg-sub-label">Плитки в этом блоке:</div>
+                              <div class="tb-tile-chips">
+                                ${ACTION_TILE_CATALOG.map(
+                                  (tile) => `
+                                  <button
+                                    type="button"
+                                    class="tb-mini-chip ${activeSet.has(tile.id) ? 'is-on' : ''}"
+                                    data-wg-tile-toggle="${escapeHtml(w.id)}:${tile.id}"
+                                  >${escapeHtml(tile.label)}</button>
+                                `,
+                                ).join('')}
+                              </div>
+                            </div>
+                          `;
+                        } else if (w.kind === 'shortcuts_dock') {
+                          const isCustomDock = w.settings?.mode === 'custom';
+                          const customItems = Array.isArray(w.settings?.items)
+                            ? (w.settings!.items as AppShortcut[])
+                            : [];
+                          extraHtml = `
+                            <div class="tb-wg-sub">
+                              <div class="tb-wg-sub-row">
+                                <span class="tb-wg-sub-label">Режим дока:</span>
+                                <button type="button" class="tb-mini-chip ${!isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:global">Общий док</button>
+                                <button type="button" class="tb-mini-chip ${isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:custom">Своя полка</button>
+                              </div>
+                              ${
+                                isCustomDock
+                                  ? `
+                                    <div class="tb-tile-chips" style="margin-top:6px">
+                                      ${customItems
+                                        .map(
+                                          (sc) => `
+                                        <span class="tb-sc-pill">
+                                          ${escapeHtml(sc.name)}
+                                          <button type="button" data-wg-dock-del="${escapeHtml(w.id)}:${escapeHtml(sc.id)}" title="Убрать">×</button>
+                                        </span>
+                                      `,
+                                        )
+                                        .join('')}
+                                      <button type="button" class="st-btn tb-mini-btn" data-wg-dock-add="${escapeHtml(w.id)}">+ Ярлык</button>
+                                    </div>
+                                  `
+                                  : ''
+                              }
+                            </div>
+                          `;
+                        } else if (w.kind === 'pinned_note') {
+                          const curNoteId =
+                            typeof w.settings?.note_id === 'string' ? w.settings.note_id : '';
+                          extraHtml = `
+                            <div class="tb-wg-sub">
+                              <div class="tb-wg-sub-label">Какую заметку закреплять:</div>
+                              <div class="tb-tile-chips">
+                                <button type="button" class="tb-mini-chip ${!curNoteId ? 'is-on' : ''}" data-wg-note-pick="${escapeHtml(w.id)}:">Последняя активная</button>
+                                ${notesData.notes
+                                  .slice(0, 8)
+                                  .map(
+                                    (n) => `
+                                  <button
+                                    type="button"
+                                    class="tb-mini-chip ${curNoteId === n.id ? 'is-on' : ''}"
+                                    data-wg-note-pick="${escapeHtml(w.id)}:${escapeHtml(n.id)}"
+                                  >${escapeHtml((n.title || n.plain_preview || 'Заметка').slice(0, 22))}</button>
+                                `,
+                                  )
+                                  .join('')}
+                              </div>
+                            </div>
+                          `;
+                        }
+
+                        const cols = getWidgetCols(w);
+                        const rows = getWidgetRows(w);
+                        const spanClass = cols === 2 ? 'is-full' : 'is-half';
+                        const canGrowWidth = cols === 1 && canResizeWidgetInGrid(targetWidgets, w.id, 2, rows);
+                        const canGrowHeight = rows < 4 && canResizeWidgetInGrid(targetWidgets, w.id, cols, rows + 1);
+                        return `
+                          <div
+                            class="tb-wg-row ${spanClass}"
+                            data-wg-id="${escapeHtml(w.id)}"
+                            style="grid-column: span ${cols}; grid-row: span ${rows};"
+                          >
+                            <div class="tb-wg-top">
+                              <div class="tb-wg-info">
+                                <span class="tb-wg-grip" title="Перетащите мышкой для изменения порядка">${icons.grip(13)}</span>
+                                <span class="tb-wg-name">${escapeHtml(label)}</span>
+                                <span class="tb-size-tag">${cols}×${rows}</span>
+                              </div>
+                              <div class="tb-tab-actions">
+                                <button
+                                  type="button"
+                                  class="st-btn tb-mini-btn"
+                                  data-wg-span-toggle="${escapeHtml(w.id)}"
+                                  ${cols === 1 && !canGrowWidth ? 'disabled title="Нет места для растяжения на всю ширину"' : 'title="Растянуть/сузить по ширине"'}
+                                >${cols === 2 ? 'Уже ½' : 'Шире'}</button>
+                                <span class="tb-height-stepper" title="Растянуть/сузить по высоте (строки 1–4)">
+                                  <button type="button" class="st-btn tb-step-btn" data-wg-rows-step="dec:${escapeHtml(w.id)}" ${rows <= 1 ? 'disabled' : ''}>−</button>
+                                  <span class="tb-step-val">${rows}р</span>
+                                  <button type="button" class="st-btn tb-step-btn" data-wg-rows-step="inc:${escapeHtml(w.id)}" ${!canGrowHeight ? 'disabled' : ''}>+</button>
+                                </span>
+                                <button type="button" class="st-btn is-danger tb-icon-btn" data-wg-remove="${escapeHtml(w.id)}" title="Убрать блок">×</button>
+                              </div>
+                            </div>
+                            ${extraHtml}
+                          </div>
+                        `;
+                      })
+                      .join('')
+              }
+            </div>
+
+            <div class="tb-catalog-title">Добавить блок на «${escapeHtml(currentTargetMeta.label)}»</div>
+            <div class="tb-catalog-grid">
+              ${WIDGET_CATALOG.map((entry) => {
+                const dims = getDefaultWidgetDimensions(entry.kind);
+                const probe: TabWidgetInstance = {
+                  id: '__probe__',
+                  kind: entry.kind,
+                  span: dims.cols === 2 ? 'full' : 'half',
+                  rows: dims.rows,
+                  title: '',
+                  settings: {},
+                };
+                const canFitDefault = canAddWidgetToGrid(targetWidgets, probe);
+                const probeCompact: TabWidgetInstance = {
+                  ...probe,
+                  span: 'half',
+                  rows: 1,
+                };
+                const canFitAny = canFitDefault || canAddWidgetToGrid(targetWidgets, probeCompact);
+                const sizeText = canFitDefault
+                  ? `${dims.cols}×${dims.rows}`
+                  : canFitAny
+                    ? '1×1 (ужато)'
+                    : 'нет места';
+                return `
+                <button
+                  type="button"
+                  class="tb-catalog-card ${!canFitAny ? 'is-disabled' : ''}"
+                  data-wg-add-kind="${escapeHtml(entry.kind)}"
+                >
+                  <div class="tb-catalog-card-top">
+                    <span class="tb-catalog-name">+ ${escapeHtml(entry.label)}</span>
+                    <span class="tb-catalog-badges">
+                      <span class="tb-size-tag">${sizeText}</span>
+                    </span>
+                  </div>
+                  <div class="tb-catalog-desc">${escapeHtml(entry.desc)}</div>
+                </button>
+              `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
 
       case 'appearance':
         return `
@@ -462,7 +907,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
       case 'pill': {
         const items: Array<{
-          key: keyof Omit<PillWidgetsConfig, 'metrics_interval_ms'>;
+          key: keyof Omit<PillWidgetsConfig, 'metrics_interval_ms' | 'currency_pair'>;
           label: string;
           desc: string;
         }> = [
@@ -471,7 +916,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           { key: 'show_cpu', label: 'Загрузка CPU', desc: 'Текущая нагрузка процессора в процентах.' },
           { key: 'show_ram', label: 'Использование RAM', desc: 'Доля занятой оперативной памяти.' },
           { key: 'show_network', label: 'Скорость сети', desc: 'Компактный индикатор входящей/исходящей скорости.' },
-          { key: 'show_privacy', label: 'Микрофон и камера заняты', desc: 'Оранжевая и зелёная точки при активном микрофоне или веб-камере.' },
+          { key: 'show_currency', label: 'Курс валюты или крипты', desc: 'Компактный курс выбранной пары в свёрнутой пилюле.' },
+          { key: 'show_privacy', label: 'Микрофон и камера заняты', desc: 'Зелёные индикаторы при активном микрофоне или веб-камере (скрываются в простое).' },
           { key: 'show_keyboard', label: 'Раскладка и Caps Lock', desc: 'Текущий язык ввода (RU/EN) и подсветка активного CAPS.' },
           { key: 'show_downloads', label: 'Прогресс загрузок', desc: 'Активные загрузки браузеров (.crdownload/.part) и Steam.' },
           { key: 'show_win_notifications', label: 'Уведомления Windows', desc: 'Показ новых системных уведомлений в острове и счётчик непрочитанных.' },
@@ -479,6 +925,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           { key: 'show_apps_status', label: 'Статус Steam и OBS', desc: 'Запущенная игра в Steam и статус записи/эфира OBS Studio.' },
           { key: 'show_pill_lyrics', label: 'Текст песни в пилюле', desc: 'Показывает текущую строку синхронизированного текста (LRCLIB) прямо в свёрнутой пилюле.' },
         ];
+        const currencyPairs = ['USD/RUB', 'EUR/RUB', 'USD/KZT', 'BTC/USD', 'ETH/USD', 'TON/USD'];
+        const curPair = (config.pill.currency_pair || 'USD/RUB').toUpperCase();
         return `
           <h2 class="settings-page-title">Что показывать в пилюле</h2>
           <p class="settings-page-sub">Выключенные метрики не опрашиваются и не расходуют CPU.</p>
@@ -502,6 +950,32 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 `,
               )
               .join('')}
+
+            ${
+              config.pill.show_currency
+                ? `
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">Пара для пилюли</div>
+                <div class="settings-row-desc">Выберите валюту или криптовалюту (обновляется из кэша без лишних запросов).</div>
+              </div>
+              <div class="st-seg">
+                ${currencyPairs
+                  .map(
+                    (pair) => `
+                  <button
+                    type="button"
+                    class="st-seg-btn ${curPair === pair ? 'is-active' : ''}"
+                    data-st-pill-pair="${pair}"
+                  >${pair}</button>
+                `,
+                  )
+                  .join('')}
+              </div>
+            </div>
+            `
+                : ''
+            }
 
             <div class="settings-row">
               <div class="settings-row-info">
@@ -582,7 +1056,91 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       case 'apps':
         return `
           <h2 class="settings-page-title">Ярлыки и провайдеры чата</h2>
-          <p class="settings-page-sub">Быстрые приложения на «Главной» и веб-сервисы ИИ во вкладке «Чат».</p>
+          <p class="settings-page-sub">Быстрые приложения на «Главной», ключ Gemini API (ai.google.com) и веб-сервисы во вкладке «Чат».</p>
+
+          <div class="settings-card">
+            <div class="settings-row">
+              <div>
+                <div class="settings-card-title">Gemini API (ai.google.com)</div>
+                <div class="settings-row-desc">Ключ для нативного стриминг-чата Gemini без открытия браузера. Хранится только локально в config.json.</div>
+              </div>
+              <button type="button" id="btn-st-gemini-get-key" class="st-btn">
+                ${icons.externalLink(13)}
+                <span>Получить ключ</span>
+              </button>
+            </div>
+
+            <div class="st-inline-form">
+              <input
+                type="${geminiKeyVisible ? 'text' : 'password'}"
+                id="input-st-gemini-key"
+                class="st-input"
+                value="${escapeHtml(config.chat.gemini_api_key || '')}"
+                placeholder="Вставьте API-ключ Google AI (AIza...)"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="btn-st-gemini-eye" class="st-btn">
+                ${geminiKeyVisible ? 'Скрыть' : 'Показать'}
+              </button>
+              <button type="button" id="btn-st-gemini-save" class="st-btn is-primary">Сохранить</button>
+              ${
+                config.chat.gemini_api_key
+                  ? '<button type="button" id="btn-st-gemini-clear" class="st-btn is-danger">Удалить</button>'
+                  : ''
+              }
+            </div>
+
+            <div class="settings-row" style="margin-top:4px">
+              <div class="settings-row-info">
+                <div class="settings-row-label">Модель Gemini</div>
+                <div class="settings-row-desc">Актуальные модели Gemini 4 или выберите из списка вашего ключа.</div>
+              </div>
+              <button
+                type="button"
+                id="btn-st-gemini-fetch-models"
+                class="st-btn"
+                ${geminiModelsBusy || !config.chat.gemini_api_key ? 'disabled' : ''}
+              >${geminiModelsBusy ? 'Загрузка…' : 'Загрузить с API'}</button>
+            </div>
+
+            <div class="st-presets" style="margin-top:0">
+              ${(
+                geminiModelsList.length > 0
+                  ? geminiModelsList.slice(0, 10)
+                  : [
+                      { id: 'gemini-4-hydrogen', display_name: 'gemini-4-hydrogen' },
+                      { id: 'gemini-4-neon', display_name: 'gemini-4-neon' },
+                      { id: 'gemini-4-carbon', display_name: 'gemini-4-carbon' },
+                      { id: 'gemini-3.5-flash', display_name: 'gemini-3.5-flash' },
+                    ]
+              )
+                .map(
+                  (m) => `
+                    <button
+                      type="button"
+                      class="st-preset-btn ${(config.chat.gemini_model || 'gemini-4-hydrogen') === m.id ? 'is-active' : ''}"
+                      data-st-gemini-model="${escapeHtml(m.id)}"
+                      title="${escapeHtml(m.display_name)}"
+                    >${escapeHtml(m.id)}</button>
+                  `,
+                )
+                .join('')}
+            </div>
+
+            <div class="st-inline-form">
+              <input
+                type="text"
+                id="input-st-gemini-model"
+                class="st-input"
+                value="${escapeHtml(config.chat.gemini_model || 'gemini-4-hydrogen')}"
+                placeholder="ID модели (например gemini-4-hydrogen)"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="btn-st-gemini-model-save" class="st-btn">Задать ID</button>
+            </div>
+          </div>
 
           <div class="settings-card">
             <div class="settings-row">
@@ -876,7 +1434,10 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     }
   };
 
-  const renderAll = (preserveCityFocus = false): void => {
+  const renderAll = (preserveCityFocus = false, resetScroll = false): void => {
+    const prevScroll = resetScroll
+      ? 0
+      : document.getElementById('settings-main')?.scrollTop ?? 0;
     const prevCity = document.getElementById('input-st-city') as HTMLInputElement | null;
     const selPos =
       preserveCityFocus && prevCity && document.activeElement === prevCity
@@ -918,6 +1479,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       </div>
     `;
 
+    const nextMain = document.getElementById('settings-main');
+    if (nextMain && prevScroll > 0) {
+      nextMain.scrollTop = prevScroll;
+    }
+
     if (preserveCityFocus) {
       const nextCity = document.getElementById('input-st-city') as HTMLInputElement | null;
       if (nextCity) {
@@ -933,7 +1499,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     const navBtn = target.closest<HTMLButtonElement>('[data-st-section]');
     if (navBtn && navBtn.dataset.stSection) {
       activeSection = navBtn.dataset.stSection as SectionId;
-      renderAll();
+      renderAll(false, true);
       return;
     }
 
@@ -959,8 +1525,376 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
     if (target.closest('#btn-st-recenter')) {
       void recenterIsland()
-        .then(() => showToast('Остров выровнен по центру'))
+        .then(() => showToast('Позиция пересчитана'))
         .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-pos-reset')) {
+      void updateGeneralSettings({
+        island_position: { anchor: 'center', offset_x: 0, offset_y: 0 },
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast('Положение сброшено в центр (0, 0)');
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    const posAnchorBtn = target.closest<HTMLButtonElement>('[data-st-pos-anchor]');
+    if (posAnchorBtn && posAnchorBtn.dataset.stPosAnchor) {
+      const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
+      void updateGeneralSettings({
+        island_position: { ...cur, anchor: posAnchorBtn.dataset.stPosAnchor },
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast('Привязка острова обновлена');
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    // --- Конструктор Вкладок ---
+    const saveBuilderTabs = (mutator: (tabs: TabsConfig) => void, msg?: string): void => {
+      const cur: TabsConfig = {
+        order: config.tabs?.order?.length ? [...config.tabs.order] : [...DEFAULT_TABS_CONFIG.order],
+        hidden_tabs: [...(config.tabs?.hidden_tabs || [])],
+        home_widgets: Array.isArray(config.tabs?.home_widgets)
+          ? config.tabs!.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } }))
+          : DEFAULT_TABS_CONFIG.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+        custom_tabs: (config.tabs?.custom_tabs || []).map((ct) => ({
+          ...ct,
+          widgets: (ct.widgets || []).map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+        })),
+      };
+      mutator(cur);
+      void updateTabsConfig(cur)
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          if (msg) showToast(msg);
+        })
+        .catch((err) => showToast(String(err), true));
+    };
+
+    const mutateTargetWidgets = (
+      tabs: TabsConfig,
+      mutator: (list: TabWidgetInstance[]) => TabWidgetInstance[],
+    ): void => {
+      if (builderTargetTab === 'home') {
+        tabs.home_widgets = mutator(tabs.home_widgets);
+      } else {
+        tabs.custom_tabs = tabs.custom_tabs.map((ct) =>
+          ct.id === builderTargetTab ? { ...ct, widgets: mutator(ct.widgets) } : ct,
+        );
+      }
+    };
+
+    const tbToggle = target.closest<HTMLButtonElement>('[data-tb-toggle]');
+    if (tbToggle && tbToggle.dataset.tbToggle) {
+      const id = tbToggle.dataset.tbToggle;
+      saveBuilderTabs((tabs) => {
+        if (tabs.hidden_tabs.includes(id)) {
+          tabs.hidden_tabs = tabs.hidden_tabs.filter((x) => x !== id);
+        } else {
+          tabs.hidden_tabs.push(id);
+        }
+      }, 'Видимость вкладок обновлена');
+      return;
+    }
+
+    const tbMove = target.closest<HTMLButtonElement>('[data-tb-move]');
+    if (tbMove && tbMove.dataset.tbMove) {
+      const [dir, id] = tbMove.dataset.tbMove.split(':');
+      saveBuilderTabs((tabs) => {
+        const idx = tabs.order.indexOf(id);
+        if (idx === -1) return;
+        const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= tabs.order.length) return;
+        const tmp = tabs.order[idx];
+        tabs.order[idx] = tabs.order[swapIdx];
+        tabs.order[swapIdx] = tmp;
+      }, 'Порядок вкладок обновлён');
+      return;
+    }
+
+    const tbFocus = target.closest<HTMLButtonElement>('[data-tb-focus]');
+    if (tbFocus && tbFocus.dataset.tbFocus) {
+      builderTargetTab = tbFocus.dataset.tbFocus;
+      renderAll();
+      document.getElementById('tb-editor-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    const tbDelete = target.closest<HTMLButtonElement>('[data-tb-delete]');
+    if (tbDelete && tbDelete.dataset.tbDelete) {
+      const delId = tbDelete.dataset.tbDelete;
+      if (builderTargetTab === delId) builderTargetTab = 'home';
+      saveBuilderTabs((tabs) => {
+        tabs.custom_tabs = tabs.custom_tabs.filter((c) => c.id !== delId);
+        tabs.order = tabs.order.filter((id) => id !== delId);
+        tabs.hidden_tabs = tabs.hidden_tabs.filter((id) => id !== delId);
+      }, 'Вкладка удалена');
+      return;
+    }
+
+    const tbNewIconBtn = target.closest<HTMLButtonElement>('[data-tb-new-icon]');
+    if (tbNewIconBtn && tbNewIconBtn.dataset.tbNewIcon) {
+      builderNewTabIcon = tbNewIconBtn.dataset.tbNewIcon;
+      renderAll();
+      return;
+    }
+
+    if (target.closest('#btn-tb-create-tab')) {
+      const label = builderNewTabName.trim() || 'Моя вкладка';
+      const newId = `custom_${Date.now().toString(36)}`;
+      builderNewTabName = '';
+      builderTargetTab = newId;
+      saveBuilderTabs((tabs) => {
+        tabs.custom_tabs.push({
+          id: newId,
+          label,
+          icon: builderNewTabIcon,
+          widgets: [],
+        });
+        tabs.order.push(newId);
+      }, `Создана вкладка «${label}»`);
+      return;
+    }
+
+    const tbTargetBtn = target.closest<HTMLButtonElement>('[data-tb-target]');
+    if (tbTargetBtn && tbTargetBtn.dataset.tbTarget) {
+      builderTargetTab = tbTargetBtn.dataset.tbTarget;
+      renderAll();
+      return;
+    }
+
+    const tbEditIcon = target.closest<HTMLButtonElement>('[data-tb-edit-icon]');
+    if (tbEditIcon && tbEditIcon.dataset.tbEditIcon) {
+      const nextIcon = tbEditIcon.dataset.tbEditIcon;
+      saveBuilderTabs((tabs) => {
+        tabs.custom_tabs = tabs.custom_tabs.map((ct) =>
+          ct.id === builderTargetTab ? { ...ct, icon: nextIcon } : ct,
+        );
+      }, 'Иконка вкладки обновлена');
+      return;
+    }
+
+    if (target.closest('#btn-tb-reset-home')) {
+      saveBuilderTabs((tabs) => {
+        tabs.home_widgets = DEFAULT_TABS_CONFIG.home_widgets.map((w) => ({
+          ...w,
+          settings: { ...(w.settings || {}) },
+        }));
+      }, '«Главная» сброшена к стандартной');
+      return;
+    }
+
+    const wgAddBtn = target.closest<HTMLButtonElement>('[data-wg-add-kind]');
+    if (wgAddBtn && wgAddBtn.dataset.wgAddKind) {
+      const kind = wgAddBtn.dataset.wgAddKind as TabWidgetKind;
+      const meta = WIDGET_CATALOG.find((c) => c.kind === kind);
+      const dims = getDefaultWidgetDimensions(kind);
+      const curList =
+        builderTargetTab === 'home'
+          ? Array.isArray(config.tabs?.home_widgets)
+            ? config.tabs!.home_widgets
+            : DEFAULT_TABS_CONFIG.home_widgets
+          : config.tabs?.custom_tabs.find((ct) => ct.id === builderTargetTab)?.widgets || [];
+
+      const baseCandidate: TabWidgetInstance = {
+        id: `wg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        kind,
+        span: dims.cols === 2 ? 'full' : 'half',
+        rows: dims.rows,
+        title: '',
+        settings: kind === 'shortcuts_dock' ? { mode: 'custom', items: [] } : {},
+      };
+      let chosenCandidate: TabWidgetInstance | null = null;
+      if (canAddWidgetToGrid(curList, baseCandidate)) {
+        chosenCandidate = baseCandidate;
+      } else {
+        const compactCandidate: TabWidgetInstance = { ...baseCandidate, span: 'half', rows: 1 };
+        if (canAddWidgetToGrid(curList, compactCandidate)) {
+          chosenCandidate = compactCandidate;
+        }
+      }
+
+      if (!chosenCandidate) {
+        showToast('Сетка заполнена (макс. 2×4). Удалите или сожмите один из блоков.', true);
+        return;
+      }
+
+      const finalWidget = chosenCandidate;
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) => [...list, finalWidget]);
+      }, `Добавлен блок «${meta?.label || kind}»`);
+      return;
+    }
+
+    const wgSpanBtn = target.closest<HTMLButtonElement>('[data-wg-span-toggle]');
+    if (wgSpanBtn && wgSpanBtn.dataset.wgSpanToggle) {
+      const wid = wgSpanBtn.dataset.wgSpanToggle;
+      const curList =
+        builderTargetTab === 'home'
+          ? Array.isArray(config.tabs?.home_widgets)
+            ? config.tabs!.home_widgets
+            : DEFAULT_TABS_CONFIG.home_widgets
+          : config.tabs?.custom_tabs.find((ct) => ct.id === builderTargetTab)?.widgets || [];
+      const found = curList.find((w) => w.id === wid);
+      if (found) {
+        const nextCols: 1 | 2 = getWidgetCols(found) === 2 ? 1 : 2;
+        const curRows = getWidgetRows(found);
+        if (!canResizeWidgetInGrid(curList, wid, nextCols, curRows)) {
+          showToast('Не помещается по ширине в сетке 2×4 — освободите место', true);
+          return;
+        }
+        saveBuilderTabs((tabs) => {
+          mutateTargetWidgets(tabs, (list) =>
+            list.map((w) =>
+              w.id === wid
+                ? { ...w, span: nextCols === 2 ? 'full' : 'half', rows: curRows }
+                : w,
+            ),
+          );
+        });
+      }
+      return;
+    }
+
+    const wgRowsBtn = target.closest<HTMLButtonElement>('[data-wg-rows-step]');
+    if (wgRowsBtn && wgRowsBtn.dataset.wgRowsStep) {
+      const [dir, wid] = wgRowsBtn.dataset.wgRowsStep.split(':');
+      const curList =
+        builderTargetTab === 'home'
+          ? Array.isArray(config.tabs?.home_widgets)
+            ? config.tabs!.home_widgets
+            : DEFAULT_TABS_CONFIG.home_widgets
+          : config.tabs?.custom_tabs.find((ct) => ct.id === builderTargetTab)?.widgets || [];
+      const found = curList.find((w) => w.id === wid);
+      if (found) {
+        const curCols = getWidgetCols(found);
+        const curRows = getWidgetRows(found);
+        const nextRows = Math.max(1, Math.min(4, dir === 'inc' ? curRows + 1 : curRows - 1));
+        if (nextRows === curRows) return;
+        if (!canResizeWidgetInGrid(curList, wid, curCols, nextRows)) {
+          showToast('Не помещается по высоте (макс. сетка 2×4)', true);
+          return;
+        }
+        saveBuilderTabs((tabs) => {
+          mutateTargetWidgets(tabs, (list) =>
+            list.map((w) => (w.id === wid ? { ...w, rows: nextRows } : w)),
+          );
+        });
+      }
+      return;
+    }
+
+    const wgRemoveBtn = target.closest<HTMLButtonElement>('[data-wg-remove]');
+    if (wgRemoveBtn && wgRemoveBtn.dataset.wgRemove) {
+      const wid = wgRemoveBtn.dataset.wgRemove;
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) => list.filter((w) => w.id !== wid));
+      }, 'Блок удалён');
+      return;
+    }
+
+    const wgTileBtn = target.closest<HTMLButtonElement>('[data-wg-tile-toggle]');
+    if (wgTileBtn && wgTileBtn.dataset.wgTileToggle) {
+      const [wid, tileId] = wgTileBtn.dataset.wgTileToggle.split(':') as [string, ActionTileId];
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) =>
+          list.map((w) => {
+            if (w.id !== wid) return w;
+            const cur = Array.isArray(w.settings?.tiles) && (w.settings!.tiles as string[]).length > 0
+              ? [...(w.settings!.tiles as string[])]
+              : ACTION_TILE_CATALOG.map((t) => t.id);
+            const next = cur.includes(tileId)
+              ? cur.filter((x) => x !== tileId)
+              : [...cur, tileId];
+            if (next.length === 0) return w;
+            return { ...w, settings: { ...(w.settings || {}), tiles: next } };
+          }),
+        );
+      });
+      return;
+    }
+
+    const wgDockModeBtn = target.closest<HTMLButtonElement>('[data-wg-dock-mode]');
+    if (wgDockModeBtn && wgDockModeBtn.dataset.wgDockMode) {
+      const [wid, mode] = wgDockModeBtn.dataset.wgDockMode.split(':');
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) =>
+          list.map((w) =>
+            w.id === wid ? { ...w, settings: { ...(w.settings || {}), mode } } : w,
+          ),
+        );
+      });
+      return;
+    }
+
+    const wgDockDelBtn = target.closest<HTMLButtonElement>('[data-wg-dock-del]');
+    if (wgDockDelBtn && wgDockDelBtn.dataset.wgDockDel) {
+      const [wid, scId] = wgDockDelBtn.dataset.wgDockDel.split(':');
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) =>
+          list.map((w) => {
+            if (w.id !== wid) return w;
+            const items = Array.isArray(w.settings?.items)
+              ? (w.settings!.items as AppShortcut[])
+              : [];
+            return {
+              ...w,
+              settings: { ...(w.settings || {}), items: items.filter((s) => s.id !== scId) },
+            };
+          }),
+        );
+      });
+      return;
+    }
+
+    const wgDockAddBtn = target.closest<HTMLButtonElement>('[data-wg-dock-add]');
+    if (wgDockAddBtn && wgDockAddBtn.dataset.wgDockAdd) {
+      const wid = wgDockAddBtn.dataset.wgDockAdd;
+      void pickCustomShortcutEntry().then((added) => {
+        if (!added) return;
+        saveBuilderTabs((tabs) => {
+          mutateTargetWidgets(tabs, (list) =>
+            list.map((w) => {
+              if (w.id !== wid) return w;
+              const items = Array.isArray(w.settings?.items)
+                ? (w.settings!.items as AppShortcut[])
+                : [];
+              if (items.some((s) => s.path.toLowerCase() === added.path.toLowerCase())) {
+                return w;
+              }
+              return {
+                ...w,
+                settings: { ...(w.settings || {}), mode: 'custom', items: [...items, added] },
+              };
+            }),
+          );
+        }, `Добавлен ярлык «${added.name}»`);
+      });
+      return;
+    }
+
+    const wgNotePickBtn = target.closest<HTMLButtonElement>('[data-wg-note-pick]');
+    if (wgNotePickBtn && wgNotePickBtn.dataset.wgNotePick !== undefined) {
+      const sep = wgNotePickBtn.dataset.wgNotePick.indexOf(':');
+      const wid = wgNotePickBtn.dataset.wgNotePick.slice(0, sep);
+      const noteId = wgNotePickBtn.dataset.wgNotePick.slice(sep + 1);
+      saveBuilderTabs((tabs) => {
+        mutateTargetWidgets(tabs, (list) =>
+          list.map((w) =>
+            w.id === wid ? { ...w, settings: { ...(w.settings || {}), note_id: noteId } } : w,
+          ),
+        );
+      });
       return;
     }
 
@@ -1076,12 +2010,23 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
     const pillBtn = target.closest<HTMLButtonElement>('[data-st-pill]');
     if (pillBtn && pillBtn.dataset.stPill) {
-      const key = pillBtn.dataset.stPill as keyof Omit<PillWidgetsConfig, 'metrics_interval_ms'>;
+      const key = pillBtn.dataset.stPill as keyof Omit<PillWidgetsConfig, 'metrics_interval_ms' | 'currency_pair'>;
       const nextPill = { ...config.pill, [key]: !config.pill[key] };
       void updatePillConfig(nextPill).then((updated) => {
         config = updated;
         renderAll();
         showToast('Пилюля обновлена');
+      });
+      return;
+    }
+
+    const pillPairBtn = target.closest<HTMLButtonElement>('[data-st-pill-pair]');
+    if (pillPairBtn && pillPairBtn.dataset.stPillPair) {
+      const nextPill = { ...config.pill, currency_pair: pillPairBtn.dataset.stPillPair };
+      void updatePillConfig(nextPill).then((updated) => {
+        config = updated;
+        renderAll();
+        showToast(`Пара для пилюли: ${pillPairBtn.dataset.stPillPair}`);
       });
       return;
     }
@@ -1142,6 +2087,105 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       return;
     }
 
+    if (target.closest('#btn-st-gemini-get-key')) {
+      void openExternalTarget('https://aistudio.google.com/apikey').catch((err) =>
+        showToast(String(err), true),
+      );
+      return;
+    }
+
+    if (target.closest('#btn-st-gemini-eye')) {
+      const inp = document.getElementById('input-st-gemini-key') as HTMLInputElement | null;
+      const draftKey = inp ? inp.value : (config.chat.gemini_api_key || '');
+      geminiKeyVisible = !geminiKeyVisible;
+      renderAll();
+      const restored = document.getElementById('input-st-gemini-key') as HTMLInputElement | null;
+      if (restored) restored.value = draftKey;
+      return;
+    }
+
+    if (target.closest('#btn-st-gemini-save')) {
+      const inp = document.getElementById('input-st-gemini-key') as HTMLInputElement | null;
+      const key = inp?.value.trim() ?? '';
+      void updateChatConfig({
+        ...config.chat,
+        gemini_api_key: key,
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(key ? 'API-ключ Gemini сохранён' : 'API-ключ Gemini очищен');
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-gemini-clear')) {
+      void updateChatConfig({
+        ...config.chat,
+        gemini_api_key: '',
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast('API-ключ Gemini удалён');
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-gemini-fetch-models')) {
+      geminiModelsBusy = true;
+      renderAll();
+      void geminiListModels()
+        .then((models) => {
+          geminiModelsList = models;
+          showToast(`Найдено моделей: ${models.length}`);
+        })
+        .catch((err) => showToast(String(err), true))
+        .finally(() => {
+          geminiModelsBusy = false;
+          renderAll();
+        });
+      return;
+    }
+
+    if (target.closest('#btn-st-gemini-model-save')) {
+      const inp = document.getElementById('input-st-gemini-model') as HTMLInputElement | null;
+      const model = inp?.value.trim() ?? '';
+      if (!model) {
+        showToast('Введите ID модели', true);
+        return;
+      }
+      void updateChatConfig({
+        ...config.chat,
+        gemini_model: model,
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(`Модель: ${model}`);
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    const geminiModelBtn = target.closest<HTMLButtonElement>('[data-st-gemini-model]');
+    if (geminiModelBtn && geminiModelBtn.dataset.stGeminiModel) {
+      const model = geminiModelBtn.dataset.stGeminiModel;
+      void updateChatConfig({
+        ...config.chat,
+        gemini_model: model,
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(`Модель: ${model}`);
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
     if (target.closest('#btn-st-add-chat')) {
       const nameInput = document.getElementById('input-st-chat-name') as HTMLInputElement | null;
       const urlInput = document.getElementById('input-st-chat-url') as HTMLInputElement | null;
@@ -1183,7 +2227,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         config.chat.active_provider_id === id
           ? remaining[0].id
           : config.chat.active_provider_id;
-      void updateChatConfig({ providers: remaining, active_provider_id: nextActive }).then(
+      void updateChatConfig({
+        ...config.chat,
+        providers: remaining,
+        active_provider_id: nextActive,
+      }).then(
         (updated) => {
           config = updated;
           renderAll();
@@ -1195,6 +2243,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
     if (target.closest('#btn-st-reset-chat')) {
       void updateChatConfig({
+        ...config.chat,
         providers: DEFAULT_CHAT_PROVIDERS,
         active_provider_id: 'chatgpt',
       }).then((updated) => {
@@ -1316,6 +2365,21 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   app.addEventListener('input', (event) => {
     const el = event.target as HTMLInputElement;
 
+    if (el.id === 'input-tb-new-label') {
+      builderNewTabName = el.value;
+      return;
+    }
+    if (el.id === 'sl-pos-offset-x') {
+      const val = Number(el.value);
+      const v = document.getElementById('val-pos-offset-x');
+      if (v) v.textContent = `${val > 0 ? `+${val}` : val} px`;
+      return;
+    }
+    if (el.id === 'sl-pos-offset-y') {
+      const v = document.getElementById('val-pos-offset-y');
+      if (v) v.textContent = `${el.value} px`;
+      return;
+    }
     if (el.id === 'input-st-accent-color') {
       document.documentElement.style.setProperty('--st-accent', el.value);
       return;
@@ -1400,6 +2464,43 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   app.addEventListener('change', (event) => {
     const el = event.target as HTMLInputElement;
 
+    if (el.id === 'sl-pos-offset-x') {
+      const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
+      void updateGeneralSettings({
+        island_position: { ...cur, offset_x: Number(el.value) },
+      }).then((updated) => {
+        config = updated;
+        showToast('Горизонтальный сдвиг применён');
+      });
+      return;
+    }
+    if (el.id === 'sl-pos-offset-y') {
+      const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
+      void updateGeneralSettings({
+        island_position: { ...cur, offset_y: Number(el.value) },
+      }).then((updated) => {
+        config = updated;
+        showToast('Отступ сверху применён');
+      });
+      return;
+    }
+    if (el.id === 'input-tb-rename-label') {
+      const nextLabel = el.value.trim() || 'Моя вкладка';
+      const cur: TabsConfig = {
+        order: config.tabs?.order?.length ? [...config.tabs.order] : [...DEFAULT_TABS_CONFIG.order],
+        hidden_tabs: [...(config.tabs?.hidden_tabs || [])],
+        home_widgets: config.tabs?.home_widgets || DEFAULT_TABS_CONFIG.home_widgets,
+        custom_tabs: (config.tabs?.custom_tabs || []).map((ct) =>
+          ct.id === builderTargetTab ? { ...ct, label: nextLabel } : ct,
+        ),
+      };
+      void updateTabsConfig(cur).then((updated) => {
+        config = updated;
+        renderAll();
+        showToast('Название вкладки обновлено');
+      });
+      return;
+    }
     if (el.id === 'input-st-accent-color') {
       void updateGeneralSettings({ accent_color: el.value }).then((updated) => {
         config = updated;
@@ -1494,6 +2595,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
   app.addEventListener('keydown', (event) => {
     const el = event.target as HTMLInputElement;
+    if (el.id === 'input-tb-new-label' && event.key === 'Enter') {
+      event.preventDefault();
+      document.getElementById('btn-tb-create-tab')?.click();
+      return;
+    }
     if (el.id === 'input-st-skin-rgb' && event.key === 'Enter') {
       event.preventDefault();
       const parsed = parseColorInputToHex(el.value || '');
@@ -1565,8 +2671,75 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     if (activeSection === 'general') renderAll();
   });
 
-  // Живое слежение глаз жильцов на карточках превью в разделе «Оформление»
+  // Перетаскивание блоков мышкой прямо в 2-колоночной сетке Конструктора Вкладок
+  let wgDragState: {
+    card: HTMLElement;
+    grid: HTMLElement;
+    startX: number;
+    startY: number;
+    dragging: boolean;
+    initialOrder: string[];
+  } | null = null;
+
+  app.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || activeSection !== 'builder') return;
+    const rawTarget = event.target as HTMLElement;
+    if (rawTarget.closest('button, input, textarea, select, a, label')) return;
+    const card = rawTarget.closest<HTMLElement>('.tb-wg-row');
+    const grid = card?.closest<HTMLElement>('.tb-widgets-grid');
+    if (!card || !grid) return;
+
+    const initialOrder = Array.from(grid.querySelectorAll<HTMLElement>('.tb-wg-row'))
+      .map((el) => el.dataset.wgId || '')
+      .filter(Boolean);
+
+    wgDragState = {
+      card,
+      grid,
+      startX: event.clientX,
+      startY: event.clientY,
+      dragging: false,
+      initialOrder,
+    };
+    try {
+      card.setPointerCapture(event.pointerId);
+    } catch {
+      // Безопасно игнорируем
+    }
+  });
+
   app.addEventListener('pointermove', (ev) => {
+    if (wgDragState) {
+      const dist = Math.hypot(ev.clientX - wgDragState.startX, ev.clientY - wgDragState.startY);
+      if (!wgDragState.dragging && dist > 6) {
+        wgDragState.dragging = true;
+        wgDragState.card.classList.add('is-dragging');
+      }
+      if (wgDragState.dragging) {
+        const cards = Array.from(wgDragState.grid.querySelectorAll<HTMLElement>('.tb-wg-row'));
+        for (const other of cards) {
+          if (other === wgDragState.card) continue;
+          const r = other.getBoundingClientRect();
+          if (
+            ev.clientX >= r.left &&
+            ev.clientX <= r.right &&
+            ev.clientY >= r.top &&
+            ev.clientY <= r.bottom
+          ) {
+            const dragIdx = cards.indexOf(wgDragState.card);
+            const otherIdx = cards.indexOf(other);
+            if (dragIdx < otherIdx) {
+              wgDragState.grid.insertBefore(wgDragState.card, other.nextSibling);
+            } else {
+              wgDragState.grid.insertBefore(wgDragState.card, other);
+            }
+            break;
+          }
+        }
+      }
+      return;
+    }
+
     if (activeSection !== 'appearance') return;
     const grid = app.querySelector<HTMLElement>('.st-skins-grid');
     if (!grid) return;
@@ -1583,6 +2756,64 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }
     });
   });
+
+  const finishSettingsWidgetDrag = (ev: PointerEvent, cancelled: boolean): void => {
+    if (!wgDragState) return;
+    const { card, grid, dragging, initialOrder } = wgDragState;
+    wgDragState = null;
+    card.classList.remove('is-dragging');
+    try {
+      if (card.hasPointerCapture(ev.pointerId)) {
+        card.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // Безопасно игнорируем
+    }
+    if (cancelled || !dragging) return;
+
+    const orderedIds = Array.from(grid.querySelectorAll<HTMLElement>('.tb-wg-row'))
+      .map((el) => el.dataset.wgId || '')
+      .filter(Boolean);
+    if (
+      orderedIds.length === 0 ||
+      orderedIds.join(',') === initialOrder.join(',')
+    ) {
+      return;
+    }
+
+    const cur: TabsConfig = {
+      order: config.tabs?.order?.length ? [...config.tabs.order] : [...DEFAULT_TABS_CONFIG.order],
+      hidden_tabs: [...(config.tabs?.hidden_tabs || [])],
+      home_widgets: Array.isArray(config.tabs?.home_widgets)
+        ? config.tabs!.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } }))
+        : DEFAULT_TABS_CONFIG.home_widgets.map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+      custom_tabs: (config.tabs?.custom_tabs || []).map((ct) => ({
+        ...ct,
+        widgets: (ct.widgets || []).map((w) => ({ ...w, settings: { ...(w.settings || {}) } })),
+      })),
+    };
+    const reorder = (list: TabWidgetInstance[]): TabWidgetInstance[] => {
+      const map = new Map(list.map((w) => [w.id, w]));
+      const next = orderedIds.map((id) => map.get(id)).filter(Boolean) as TabWidgetInstance[];
+      const rest = list.filter((w) => !orderedIds.includes(w.id));
+      return [...next, ...rest];
+    };
+    if (builderTargetTab === 'home') {
+      cur.home_widgets = reorder(cur.home_widgets);
+    } else {
+      cur.custom_tabs = cur.custom_tabs.map((ct) =>
+        ct.id === builderTargetTab ? { ...ct, widgets: reorder(ct.widgets) } : ct,
+      );
+    }
+    void updateTabsConfig(cur).then((updated) => {
+      config = updated;
+      renderAll();
+      showToast('Порядок блоков сохранён');
+    });
+  };
+
+  app.addEventListener('pointerup', (ev) => finishSettingsWidgetDrag(ev, false));
+  app.addEventListener('pointercancel', (ev) => finishSettingsWidgetDrag(ev, true));
 
   window.addEventListener('unhandledrejection', (ev) => {
     console.warn('[win-island settings] unhandled rejection:', ev.reason);

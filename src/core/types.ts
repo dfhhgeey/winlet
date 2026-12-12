@@ -1,8 +1,8 @@
 // Состояния конечного автомата острова
 export type IslandState = 'idle' | 'compact' | 'expanded' | 'notification';
 
-// Идентификаторы вкладок раскрытой панели
-export type TabId =
+// Идентификаторы встроенных и пользовательских вкладок раскрытой панели
+export type BuiltinTabId =
   | 'home'
   | 'weather'
   | 'chat'
@@ -13,6 +13,8 @@ export type TabId =
   | 'control'
   | 'phone'
   | 'agents';
+
+export type TabId = BuiltinTabId | (string & {});
 
 // Кнопка интерактивного действия в уведомлении острова (например, для ИИ-агентов)
 export interface NotificationButton {
@@ -55,6 +57,8 @@ export interface PillWidgetsConfig {
   show_copied_badge: boolean;
   show_apps_status: boolean;
   show_pill_lyrics: boolean;
+  show_currency?: boolean;
+  currency_pair?: string;
 }
 
 // Закреплённый ярлык приложения в нижнем доке «Главной»
@@ -116,9 +120,37 @@ export interface ChatProviderConfig {
   url: string;
 }
 
+export const GEMINI_API_PROVIDER_ID = 'gemini-api';
+
+export interface GeminiImageAttachment {
+  mime_type: string;
+  data_base64: string;
+  name?: string | null;
+}
+
+export interface GeminiChatMessage {
+  role: 'user' | 'model';
+  text: string;
+  images?: GeminiImageAttachment[];
+}
+
+export interface GeminiChunkPayload {
+  request_id: string;
+  delta: string;
+  done: boolean;
+  error: string | null;
+}
+
+export interface GeminiModelInfo {
+  id: string;
+  display_name: string;
+}
+
 export interface ChatConfig {
   providers: ChatProviderConfig[];
   active_provider_id: string;
+  gemini_api_key?: string;
+  gemini_model?: string;
 }
 
 export interface ChatRect {
@@ -186,6 +218,7 @@ export interface GeneralSettingsUpdate {
   pill_skin?: string;
   pill_skin_color?: string;
   preferred_monitor?: string;
+  island_position?: IslandPositionConfig;
   toggle_island_hotkey?: string;
   command_hotkey?: string;
   layout_fix_hotkey?: string;
@@ -207,6 +240,8 @@ export interface AppConfig {
   pill_skin: string;
   pill_skin_color: string;
   preferred_monitor: string;
+  island_position?: IslandPositionConfig;
+  tabs?: TabsConfig;
   toggle_island_hotkey: string;
   command_hotkey: string;
   layout_fix_hotkey: string;
@@ -636,4 +671,145 @@ export interface MonitorEntry {
 export interface CursorGazePayload {
   x: number;
   y: number;
+}
+
+// Положение островка на экране (привязка и точные отступы)
+export interface IslandPositionConfig {
+  anchor: 'left' | 'center' | 'right' | string;
+  offset_x: number;
+  offset_y: number;
+}
+
+export type TabWidgetKind =
+  | 'player_full'
+  | 'player_mini'
+  | 'action_tiles'
+  | 'shortcuts_dock'
+  | 'weather_mini'
+  | 'volume_mixer'
+  | 'pc_monitor'
+  | 'pinned_note'
+  | 'quick_timers'
+  | 'todo_list'
+  | 'habit_tracker'
+  | 'date_countdown'
+  | 'eye_break'
+  | 'tally_counter'
+  | 'random_picker'
+  | 'top_processes'
+  | 'power_timer'
+  | 'cleanup_tool'
+  | 'audio_outputs'
+  | 'gpu_status'
+  | 'local_ports'
+  | 'currency_rates'
+  | 'pass_uuid_gen'
+  | 'shell_macros'
+  | 'ambient_noise'
+  | 'web_bookmarks'
+  | 'steam_hub'
+  | string;
+
+export interface TabWidgetInstance {
+  id: string;
+  kind: TabWidgetKind;
+  span: 'half' | 'full' | string;
+  rows?: number;
+  title?: string;
+  settings?: Record<string, unknown>;
+}
+
+export interface CustomTabConfig {
+  id: string;
+  label: string;
+  icon: string;
+  widgets: TabWidgetInstance[];
+}
+
+export interface TabsConfig {
+  order: string[];
+  hidden_tabs: string[];
+  home_widgets: TabWidgetInstance[];
+  custom_tabs: CustomTabConfig[];
+}
+
+// Информация о логическом/съёмном диске Windows (для виджета «Монитор ПК»)
+export interface DiskInfo {
+  letter: string;
+  path: string;
+  label: string;
+  total_gb: number;
+  free_gb: number;
+  used_percent: number;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  name: string;
+  cpu_percent: number;
+  ram_mb: number;
+}
+
+export interface PowerTimerStatus {
+  active: boolean;
+  mode: string;
+  target_unix_ms: number;
+  total_sec: number;
+}
+
+export interface CleanupStats {
+  recycle_bytes: number;
+  recycle_items: number;
+  temp_bytes: number;
+}
+
+export interface CleanTempResult {
+  freed_bytes: number;
+  skipped_count: number;
+}
+
+export interface AudioOutputInfo {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+export interface GpuStatusInfo {
+  available: boolean;
+  name: string;
+  load_percent: number | null;
+  temp_c: number | null;
+  vram_used_mb: number | null;
+  vram_total_mb: number | null;
+}
+
+export interface LocalPortInfo {
+  port: number;
+  pid: number;
+  process_name: string;
+  proto: string;
+}
+
+export interface CryptoRatesPayload {
+  updated_at_sec: number;
+  prices_usd: Record<string, number>;
+  stale: boolean;
+}
+
+export interface MacroRunResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface SteamGameEntry {
+  app_id: number;
+  name: string;
+  last_updated: number;
+  size_gb: number;
+}
+
+export interface SteamHubPayload {
+  installed: boolean;
+  running_app_id: number;
+  games: SteamGameEntry[];
 }

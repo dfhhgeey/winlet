@@ -628,6 +628,33 @@ pub fn read_clipboard_text_now() -> Result<Option<String>, String> {
     }
 }
 
+/// Читает текущую картинку из системного буфера обмена Windows и кодирует в PNG
+pub fn read_clipboard_image_png_now() -> Result<Option<Vec<u8>>, String> {
+    #[cfg(windows)]
+    {
+        if !open_clipboard_with_retry() {
+            return Err("Не удалось открыть буфер обмена".to_string());
+        }
+        let dib = read_clipboard_bytes(CF_DIBV5).or_else(|| read_clipboard_bytes(CF_DIB));
+        unsafe {
+            let _ = CloseClipboard();
+        }
+        let Some(dib_bytes) = dib else {
+            return Ok(None);
+        };
+        let Some((width, height, rgba)) = decode_dib_to_rgba(&dib_bytes) else {
+            return Ok(None);
+        };
+        let png_bytes = crate::modules::clipboard::storage::encode_rgba_png(&rgba, width, height)?;
+        Ok(Some(png_bytes))
+    }
+
+    #[cfg(not(windows))]
+    {
+        Ok(None)
+    }
+}
+
 /// Записывает буфер RGBA8888 в системный буфер обмена в формате CF_DIB
 pub fn write_rgba_to_clipboard(
     width: u32,

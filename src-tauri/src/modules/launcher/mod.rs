@@ -138,6 +138,23 @@ pub async fn pick_and_add_shortcut(app: AppHandle) -> Result<Option<AppShortcut>
     Ok(added.into_iter().next())
 }
 
+/// Выбирает ярлык (.exe/.lnk) с извлечением иконки для тематической полки виджета (без записи в общий док)
+#[tauri::command]
+pub async fn pick_custom_shortcut_entry() -> Result<Option<AppShortcut>, String> {
+    let selected = tauri::async_runtime::spawn_blocking(pick_shortcut_file_dialog)
+        .await
+        .map_err(|e| format!("Dialog task failed: {e}"))?;
+
+    let Some(path) = selected else {
+        return Ok(None);
+    };
+    let trimmed = path.trim().trim_matches('"').to_string();
+    if trimmed.is_empty() || !Path::new(&trimmed).exists() {
+        return Ok(None);
+    }
+    Ok(Some(build_shortcut(&trimmed)))
+}
+
 #[tauri::command]
 pub fn remove_shortcut(
     app: AppHandle,

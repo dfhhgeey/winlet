@@ -1,3 +1,5 @@
+pub mod gemini;
+
 use crate::core::window::restore_previous_foreground;
 use crate::modules::clipboard::win32::read_clipboard_text_now;
 use crate::settings::{AppConfig, ChatProviderConfig};
@@ -5,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::ToSocketAddrs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
@@ -53,7 +56,7 @@ struct ProviderRuntime {
 }
 
 #[derive(Default)]
-struct ChatInner {
+pub(crate) struct ChatInner {
     /// Созданные лениво окна провайдеров (ключ = provider_id)
     providers: HashMap<String, ProviderRuntime>,
     /// Провайдер, который должен быть показан, когда вкладка «Чат» открыта
@@ -62,12 +65,14 @@ struct ChatInner {
     panel_visible: bool,
     /// Последний известный прямоугольник хоста внутри окна острова
     last_rect: Option<ChatRect>,
+    /// Флаг отмены активного стрима Gemini API
+    pub(crate) gemini_cancel: Option<Arc<AtomicBool>>,
 }
 
 /// Управляемое состояние встроенных веб-окон чата (0% CPU и 0 МБ RAM до первого открытия)
 #[derive(Default)]
 pub struct ChatState {
-    inner: Mutex<ChatInner>,
+    pub(crate) inner: Mutex<ChatInner>,
 }
 
 /// Возвращает выделенную папку профиля WebView2 для сохранения сессий и логинов чата

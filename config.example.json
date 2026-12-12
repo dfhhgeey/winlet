@@ -28,7 +28,9 @@
     "show_win_notifications": true,
     "show_copied_badge": true,
     "show_apps_status": true,
-    "show_pill_lyrics": true
+    "show_pill_lyrics": true,
+    "show_currency": false,
+    "currency_pair": "USD/RUB"
   },
   "shortcuts": [],
   "weather": {
@@ -64,6 +66,54 @@
         "url": "https://chat.deepseek.com/"
       }
     ],
-    "active_provider_id": "chatgpt"
+    "active_provider_id": "chatgpt",
+    "gemini_api_key": "",
+    "gemini_model": "gemini-4-hydrogen"
+  },
+  "island_position": {
+    "anchor": "center",
+    "offset_x": 0,
+    "offset_y": 0
+  },
+  "tabs": {
+    "order": [
+      "home",
+      "weather",
+      "chat",
+      "clipboard",
+      "text",
+      "shelf",
+      "notes",
+      "control",
+      "phone"
+    ],
+    "hidden_tabs": [],
+    "home_widgets": [
+      {
+        "id": "home-player",
+        "kind": "player_full",
+        "span": "half",
+        "rows": 3,
+        "title": "",
+        "settings": {}
+      },
+      {
+        "id": "home-tiles",
+        "kind": "action_tiles",
+        "span": "half",
+        "rows": 3,
+        "title": "",
+        "settings": {}
+      },
+      {
+        "id": "home-dock",
+        "kind": "shortcuts_dock",
+        "span": "full",
+        "rows": 1,
+        "title": "",
+        "settings": {}
+      }
+    ],
+    "custom_tabs": []
   }
 }

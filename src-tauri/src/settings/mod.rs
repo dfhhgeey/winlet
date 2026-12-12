@@ -58,6 +58,16 @@ pub struct PillWidgetsConfig {
     /// Показывать текущую строку текста песни прямо в свёрнутой пилюле (этап 16)
     #[serde(default = "default_true")]
     pub show_pill_lyrics: bool,
+    /// Показывать выбранный курс валюты или крипты в свёрнутой пилюле (этап 4 конструктора)
+    #[serde(default)]
+    pub show_currency: bool,
+    /// Выбранная пара для пилюли (`USD/RUB`, `EUR/RUB`, `BTC/USD`, `ETH/USD`, `TON/USD`)
+    #[serde(default = "default_currency_pair")]
+    pub currency_pair: String,
+}
+
+fn default_currency_pair() -> String {
+    "USD/RUB".to_string()
 }
 
 impl Default for PillWidgetsConfig {
@@ -76,6 +86,8 @@ impl Default for PillWidgetsConfig {
             show_copied_badge: true,
             show_apps_status: true,
             show_pill_lyrics: true,
+            show_currency: false,
+            currency_pair: default_currency_pair(),
         }
     }
 }
@@ -144,12 +156,22 @@ pub struct ChatProviderConfig {
     pub url: String,
 }
 
-/// Настройки вкладки «Чат» (список веб-провайдеров и активная подвкладка)
+fn default_gemini_model() -> String {
+    "gemini-4-hydrogen".to_string()
+}
+
+/// Настройки вкладки «Чат» (список веб-провайдеров, активная подвкладка и ключ Gemini API)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ChatConfig {
     pub providers: Vec<ChatProviderConfig>,
     pub active_provider_id: String,
+    /// Ключ Gemini API (ai.google.com / aistudio.google.com)
+    #[serde(default)]
+    pub gemini_api_key: String,
+    /// Выбранная модель Gemini API (например gemini-2.5-flash)
+    #[serde(default = "default_gemini_model")]
+    pub gemini_model: String,
 }
 
 impl Default for ChatConfig {
@@ -157,6 +179,8 @@ impl Default for ChatConfig {
         Self {
             providers: default_chat_providers(),
             active_provider_id: "chatgpt".to_string(),
+            gemini_api_key: String::new(),
+            gemini_model: default_gemini_model(),
         }
     }
 }
@@ -217,6 +241,162 @@ fn default_voice_hotkey() -> String {
     "Ctrl+Shift+M".to_string()
 }
 
+fn default_pos_anchor() -> String {
+    "center".to_string()
+}
+
+/// Настройки положения острова на экране (привязка и точные отступы)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct IslandPositionConfig {
+    /// Горизонтальная привязка: "left" | "center" | "right"
+    #[serde(default = "default_pos_anchor")]
+    pub anchor: String,
+    /// Горизонтальный сдвиг в логических пикселях (-800..=800)
+    pub offset_x: i32,
+    /// Отступ сверху от кромки монитора в логических пикселях (0..=300)
+    pub offset_y: i32,
+}
+
+impl Default for IslandPositionConfig {
+    fn default() -> Self {
+        Self {
+            anchor: default_pos_anchor(),
+            offset_x: 0,
+            offset_y: 0,
+        }
+    }
+}
+
+fn default_widget_span() -> String {
+    "full".to_string()
+}
+
+/// Экземпляр виджета на «Главной» или пользовательской вкладке
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TabWidgetInstance {
+    pub id: String,
+    pub kind: String,
+    /// Ширина блока в 2-колоночной сетке: "half" | "full"
+    #[serde(default = "default_widget_span")]
+    pub span: String,
+    /// Высота блока в строках сетки (1..=4, 0 = авто по типу виджета)
+    #[serde(default)]
+    pub rows: u8,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub settings: serde_json::Value,
+}
+
+impl Default for TabWidgetInstance {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            kind: "weather_mini".to_string(),
+            span: default_widget_span(),
+            rows: 0,
+            title: String::new(),
+            settings: serde_json::json!({}),
+        }
+    }
+}
+
+fn default_custom_tab_icon() -> String {
+    "sparkles".to_string()
+}
+
+/// Пользовательская вкладка со своим именем, иконкой и списком виджетов
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CustomTabConfig {
+    pub id: String,
+    pub label: String,
+    #[serde(default = "default_custom_tab_icon")]
+    pub icon: String,
+    pub widgets: Vec<TabWidgetInstance>,
+}
+
+impl Default for CustomTabConfig {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            label: "Моя вкладка".to_string(),
+            icon: default_custom_tab_icon(),
+            widgets: Vec::new(),
+        }
+    }
+}
+
+pub fn default_builtin_tab_order() -> Vec<String> {
+    vec![
+        "home".to_string(),
+        "weather".to_string(),
+        "chat".to_string(),
+        "clipboard".to_string(),
+        "text".to_string(),
+        "shelf".to_string(),
+        "notes".to_string(),
+        "control".to_string(),
+        "phone".to_string(),
+    ]
+}
+
+pub fn default_home_widgets() -> Vec<TabWidgetInstance> {
+    vec![
+        TabWidgetInstance {
+            id: "home-player".to_string(),
+            kind: "player_full".to_string(),
+            span: "half".to_string(),
+            rows: 3,
+            title: String::new(),
+            settings: serde_json::json!({}),
+        },
+        TabWidgetInstance {
+            id: "home-tiles".to_string(),
+            kind: "action_tiles".to_string(),
+            span: "half".to_string(),
+            rows: 3,
+            title: String::new(),
+            settings: serde_json::json!({}),
+        },
+        TabWidgetInstance {
+            id: "home-dock".to_string(),
+            kind: "shortcuts_dock".to_string(),
+            span: "full".to_string(),
+            rows: 1,
+            title: String::new(),
+            settings: serde_json::json!({}),
+        },
+    ]
+}
+
+/// Настройки видимости, порядка вкладок, «Главной» и пользовательских вкладок (Конструктор Вкладок)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TabsConfig {
+    #[serde(default = "default_builtin_tab_order")]
+    pub order: Vec<String>,
+    #[serde(default)]
+    pub hidden_tabs: Vec<String>,
+    #[serde(default = "default_home_widgets")]
+    pub home_widgets: Vec<TabWidgetInstance>,
+    #[serde(default)]
+    pub custom_tabs: Vec<CustomTabConfig>,
+}
+
+impl Default for TabsConfig {
+    fn default() -> Self {
+        Self {
+            order: default_builtin_tab_order(),
+            hidden_tabs: Vec::new(),
+            home_widgets: default_home_widgets(),
+            custom_tabs: Vec::new(),
+        }
+    }
+}
+
 /// Основная конфигурация приложения, сохраняемая в %APPDATA%\win-island\config.json
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -272,6 +452,12 @@ pub struct AppConfig {
     pub screenshot: ScreenshotConfig,
     /// Настройки встроенных веб-чатов ИИ (Этап 9a)
     pub chat: ChatConfig,
+    /// Положение островка на экране (привязка и сдвиги X/Y)
+    #[serde(default)]
+    pub island_position: IslandPositionConfig,
+    /// Конфигурация Конструктора Вкладок (видимость, порядок, Главная, свои вкладки)
+    #[serde(default)]
+    pub tabs: TabsConfig,
 }
 
 impl Default for AppConfig {
@@ -299,6 +485,8 @@ impl Default for AppConfig {
             clipboard: ClipboardConfig::default(),
             screenshot: ScreenshotConfig::default(),
             chat: ChatConfig::default(),
+            island_position: IslandPositionConfig::default(),
+            tabs: TabsConfig::default(),
         }
     }
 }
@@ -377,6 +565,28 @@ pub fn load_config() -> AppConfig {
             }
             if !raw.contains("\"command_hotkey\"") {
                 parsed.command_hotkey = "Alt+Space".to_string();
+                dirty = true;
+            }
+            // Миграция устаревших дефолтов Gemini 2.0/2.5 на актуальное семейство Gemini 4
+            match parsed.chat.gemini_model.as_str() {
+                "" | "gemini-2.5-flash" => {
+                    parsed.chat.gemini_model = "gemini-4-hydrogen".to_string();
+                    dirty = true;
+                }
+                "gemini-2.5-pro" => {
+                    parsed.chat.gemini_model = "gemini-4-carbon".to_string();
+                    dirty = true;
+                }
+                "gemini-2.0-flash" => {
+                    parsed.chat.gemini_model = "gemini-3.5-flash".to_string();
+                    dirty = true;
+                }
+                _ => {}
+            }
+            if !raw.contains("\"tabs\"") {
+                dirty = true;
+            }
+            if !raw.contains("\"island_position\"") {
                 dirty = true;
             }
             parsed.autostart = autostart::is_autostart_enabled();
@@ -540,15 +750,111 @@ pub fn update_chat_config(
     if chat.providers.is_empty() {
         chat.providers = default_chat_providers();
     }
-    if !chat.providers.iter().any(|p| p.id == chat.active_provider_id) {
+    if chat.active_provider_id != "gemini-api"
+        && !chat.providers.iter().any(|p| p.id == chat.active_provider_id)
+    {
         chat.active_provider_id = chat.providers[0].id.clone();
     }
+    chat.gemini_api_key = chat.gemini_api_key.trim().to_string();
+    let trimmed_model = chat.gemini_model.trim().to_string();
+    chat.gemini_model = if trimmed_model.is_empty() {
+        default_gemini_model()
+    } else {
+        trimmed_model
+    };
 
     let updated = {
         let mut guard = state
             .lock()
             .map_err(|_| "Failed to lock config state".to_string())?;
         guard.chat = chat;
+        let cloned = guard.clone();
+        save_config(&cloned)?;
+        cloned
+    };
+    let _ = app.emit("island:config-updated", &updated);
+    Ok(updated)
+}
+
+/// Нормализует и сохраняет настройки Конструктора Вкладок
+fn normalize_tabs_config(mut tabs: TabsConfig) -> TabsConfig {
+    let builtins = default_builtin_tab_order();
+    let custom_ids: Vec<String> = tabs
+        .custom_tabs
+        .iter()
+        .map(|c| c.id.clone())
+        .filter(|id| !id.is_empty())
+        .collect();
+
+    let mut clean_order: Vec<String> = Vec::new();
+    for id in tabs.order {
+        let valid_builtin = builtins.iter().any(|b| b == &id);
+        let valid_custom = custom_ids.iter().any(|c| c == &id);
+        if (valid_builtin || valid_custom) && !clean_order.contains(&id) {
+            clean_order.push(id);
+        }
+    }
+    for b in builtins {
+        if !clean_order.contains(&b) {
+            clean_order.push(b);
+        }
+    }
+    for c in custom_ids {
+        if !clean_order.contains(&c) {
+            clean_order.push(c);
+        }
+    }
+
+    tabs.hidden_tabs
+        .retain(|h| clean_order.iter().any(|id| id == h));
+    // Защита: хотя бы одна вкладка должна оставаться видимой
+    let has_visible = clean_order
+        .iter()
+        .any(|id| !tabs.hidden_tabs.iter().any(|h| h == id));
+    if !has_visible {
+        if let Some(first) = clean_order.first() {
+            tabs.hidden_tabs.retain(|h| h != first);
+        }
+    }
+
+    for w in &mut tabs.home_widgets {
+        if w.rows > 4 {
+            w.rows = 4;
+        }
+    }
+    for ct in &mut tabs.custom_tabs {
+        if ct.label.trim().is_empty() {
+            ct.label = "Новая вкладка".to_string();
+        } else {
+            ct.label = ct.label.trim().chars().take(24).collect();
+        }
+        if ct.icon.trim().is_empty() {
+            ct.icon = default_custom_tab_icon();
+        }
+        for w in &mut ct.widgets {
+            if w.rows > 4 {
+                w.rows = 4;
+            }
+        }
+    }
+
+    tabs.order = clean_order;
+    tabs
+}
+
+/// Tauri-команда: сохранить настройки Конструктора Вкладок
+#[tauri::command]
+pub fn update_tabs_config(
+    app: AppHandle,
+    state: State<'_, Mutex<AppConfig>>,
+    tabs: TabsConfig,
+) -> Result<AppConfig, String> {
+    let clean = normalize_tabs_config(tabs);
+    let updated = {
+        let mut guard = state
+            .lock()
+            .map_err(|_| "Failed to lock config state".to_string())?;
+        guard.tabs = clean;
         let cloned = guard.clone();
         save_config(&cloned)?;
         cloned
@@ -571,6 +877,7 @@ pub struct GeneralSettingsUpdate {
     pub pill_skin: Option<String>,
     pub pill_skin_color: Option<String>,
     pub preferred_monitor: Option<String>,
+    pub island_position: Option<IslandPositionConfig>,
     pub toggle_island_hotkey: Option<String>,
     pub command_hotkey: Option<String>,
     pub layout_fix_hotkey: Option<String>,
@@ -694,6 +1001,21 @@ pub fn update_general_settings(
             let trimmed = mon.trim().to_string();
             if guard.preferred_monitor != trimmed {
                 guard.preferred_monitor = trimmed;
+                mon_changed = true;
+            }
+        }
+        if let Some(pos) = update.island_position {
+            let clean_anchor = match pos.anchor.as_str() {
+                "left" | "center" | "right" => pos.anchor,
+                _ => default_pos_anchor(),
+            };
+            let clean_pos = IslandPositionConfig {
+                anchor: clean_anchor,
+                offset_x: pos.offset_x.clamp(-800, 800),
+                offset_y: pos.offset_y.clamp(0, 300),
+            };
+            if guard.island_position != clean_pos {
+                guard.island_position = clean_pos;
                 mon_changed = true;
             }
         }

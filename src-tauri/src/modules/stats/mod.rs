@@ -4,7 +4,7 @@ pub mod system;
 
 use crate::modules::stats::battery::{read_battery, BatteryInfo};
 use crate::modules::stats::bluetooth::BluetoothDeviceBattery;
-use crate::modules::stats::system::{read_ram, CpuSampler, NetworkSampler, NetworkSpeed};
+use crate::modules::stats::system::{read_disks, read_ram, CpuSampler, DiskInfo, NetworkSampler, NetworkSpeed};
 use crate::settings::AppConfig;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -45,6 +45,12 @@ pub fn get_system_stats(state: State<'_, StatsState>) -> SystemStatsPayload {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default()
+}
+
+/// Tauri-команда: получить список дисков и занятого места (вызывается по запросу виджета)
+#[tauri::command]
+pub fn get_disks_info() -> Vec<DiskInfo> {
+    read_disks()
 }
 
 /// Мгновенно обновляет список Bluetooth-устройств в StatsState и оповещает фронтенд

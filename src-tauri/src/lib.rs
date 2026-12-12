@@ -16,6 +16,10 @@ use crate::modules::agents::{
     clear_agents_history, get_agents_state, install_opencode_plugin, resolve_agent_decision,
     start_agents_hook_server, uninstall_opencode_plugin, AgentsBridgeState,
 };
+use crate::modules::chat::gemini::{
+    gemini_cancel_generation, gemini_list_models, gemini_pick_images,
+    gemini_read_clipboard_image, gemini_send_message,
+};
 use crate::modules::chat::{
     hide_chat_webviews, new_chat_webview, open_chat_in_browser, paste_clipboard_into_chat,
     reload_chat_webview, show_chat_webview, ChatState,
@@ -41,7 +45,7 @@ use crate::modules::indicators::{get_pill_indicators, start_indicators_monitor, 
 use crate::modules::launcher::{
     action_open_terminal, action_screenshot_fullscreen, add_shortcuts_from_paths,
     ensure_shortcut_icons, get_shortcuts, launch_shortcut, pick_and_add_shortcut,
-    remove_shortcut, reorder_shortcuts,
+    pick_custom_shortcut_entry, remove_shortcut, reorder_shortcuts,
 };
 use crate::modules::media::{
     fetch_lyrics, get_media_state, get_volume, media_next, media_play_pause, media_prev,
@@ -71,7 +75,7 @@ use crate::modules::shelf::{
     reveal_shelf_file, set_shelf_tab_active, start_shelf_drag, ShelfState,
 };
 use crate::modules::stats::bluetooth::start_bluetooth_monitor;
-use crate::modules::stats::{get_system_stats, start_stats_poller, StatsState};
+use crate::modules::stats::{get_disks_info, get_system_stats, start_stats_poller, StatsState};
 use crate::modules::text_tools::translate::TranslationServiceState;
 use crate::modules::text_tools::{
     copy_text_to_clipboard, paste_text_to_previous_window, read_system_clipboard_text,
@@ -81,9 +85,16 @@ use crate::modules::voice::{fix_selection_layout, start_voice_typing};
 use crate::modules::weather::{
     get_weather, refresh_weather, search_weather_cities, start_weather_poller, WeatherState,
 };
+use crate::modules::widgets::{
+    widgets_cancel_power_timer, widgets_clean_temp_files, widgets_empty_recycle_bin,
+    widgets_get_cleanup_stats, widgets_get_crypto_rates, widgets_get_gpu_status,
+    widgets_get_local_ports, widgets_get_power_timer, widgets_get_steam_hub,
+    widgets_get_top_processes, widgets_kill_process, widgets_list_audio_outputs,
+    widgets_run_macro, widgets_set_audio_output, widgets_start_power_timer, WidgetsState,
+};
 use crate::settings::{
     get_config, load_config, update_chat_config, update_clipboard_config, update_general_settings,
-    update_pill_config, update_screenshot_config, update_weather_config,
+    update_pill_config, update_screenshot_config, update_tabs_config, update_weather_config,
 };
 use std::sync::Mutex;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
@@ -123,6 +134,7 @@ pub fn run() {
         .manage(IndicatorsState::default())
         .manage(PhoneBridgeState::default())
         .manage(AgentsBridgeState::default())
+        .manage(WidgetsState::default())
         .manage(Mutex::new(config))
         .setup(move |app| {
             set_gaze_enabled_for_app(app.handle(), initial_gaze_enabled);
@@ -306,6 +318,11 @@ pub fn run() {
             new_chat_webview,
             paste_clipboard_into_chat,
             open_chat_in_browser,
+            gemini_send_message,
+            gemini_cancel_generation,
+            gemini_list_models,
+            gemini_pick_images,
+            gemini_read_clipboard_image,
             get_recording_state,
             start_screen_recording,
             stop_screen_recording,
@@ -358,6 +375,24 @@ pub fn run() {
             clear_agents_history,
             start_voice_typing,
             fix_selection_layout,
+            update_tabs_config,
+            get_disks_info,
+            pick_custom_shortcut_entry,
+            widgets_get_top_processes,
+            widgets_kill_process,
+            widgets_get_power_timer,
+            widgets_start_power_timer,
+            widgets_cancel_power_timer,
+            widgets_get_cleanup_stats,
+            widgets_empty_recycle_bin,
+            widgets_clean_temp_files,
+            widgets_list_audio_outputs,
+            widgets_set_audio_output,
+            widgets_get_gpu_status,
+            widgets_get_local_ports,
+            widgets_get_crypto_rates,
+            widgets_run_macro,
+            widgets_get_steam_hub,
         ])
         .run(tauri::generate_context!())
         .expect("error while running win-island");

@@ -4,17 +4,33 @@ use std::time::Instant;
 #[cfg(windows)]
 use std::mem::size_of;
 #[cfg(windows)]
+use windows::core::PCWSTR;
+#[cfg(windows)]
 use windows::Win32::{
     Foundation::FILETIME,
     NetworkManagement::{
         IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_ROW2, MIB_IF_TABLE2},
         Ndis::IfOperStatusUp,
     },
+    Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDriveStringsW, GetVolumeInformationW,
+    },
     System::{
         SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
         Threading::GetSystemTimes,
     },
 };
+
+/// Информация о локальном/съёмном диске для виджета «Монитор ПК»
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+pub struct DiskInfo {
+    pub letter: String,
+    pub path: String,
+    pub label: String,
+    pub total_gb: f32,
+    pub free_gb: f32,
+    pub used_percent: u8,
+}
 
 /// Скорость сети в байтах в секунду
 #[derive(Debug, Clone, Serialize, Default, PartialEq, Eq)]
@@ -209,4 +225,90 @@ fn sum_interfaces(rows: &[MIB_IF_ROW2], hardware_only: bool) -> (u64, u64, bool)
     }
 
     (sum_in, sum_out, found)
+}
+
+/// Читает локальные и съёмные диски Windows с объёмом и свободным местом (без опроса в фоне)
+pub fn read_disks() -> Vec<DiskInfo> {
+    #[cfg(windows)]
+    {
+        let mut buf = vec![0u16; 256];
+        let len = unsafe { GetLogicalDriveStringsW(Some(&mut buf)) } as usize;
+        if len == 0 {
+            return Vec::new();
+        }
+        let slice = &buf[..len.min(buf.len())];
+        let mut out = Vec::new();
+        for part in slice.split(|&c| c == 0) {
+            if part.is_empty() {
+                continue;
+            }
+            let root = String::from_utf16_lossy(part);
+            let mut root_w: Vec<u16> = part.to_vec();
+            root_w.push(0);
+
+            let drive_type = unsafe { GetDriveTypeW(PCWSTR(root_w.as_ptr())) };
+            // 3 = DRIVE_FIXED, 2 = DRIVE_REMOVABLE
+            if drive_type != 3 && drive_type != 2 {
+                continue;
+            }
+
+            let mut free_avail: u64 = 0;
+            let mut total_bytes: u64 = 0;
+            let mut total_free: u64 = 0;
+            let ok_space = unsafe {
+                GetDiskFreeSpaceExW(
+                    PCWSTR(root_w.as_ptr()),
+                    Some(&mut free_avail),
+                    Some(&mut total_bytes),
+                    Some(&mut total_free),
+                )
+                .is_ok()
+            };
+            if !ok_space || total_bytes == 0 {
+                continue;
+            }
+
+            let mut vol_name = vec![0u16; 128];
+            let ok_vol = unsafe {
+                GetVolumeInformationW(
+                    PCWSTR(root_w.as_ptr()),
+                    Some(&mut vol_name),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .is_ok()
+            };
+            let label = if ok_vol {
+                let end = vol_name.iter().position(|&c| c == 0).unwrap_or(vol_name.len());
+                String::from_utf16_lossy(&vol_name[..end]).trim().to_string()
+            } else {
+                String::new()
+            };
+
+            let total_gb = round_1(total_bytes as f64 / (1024.0 * 1024.0 * 1024.0));
+            let free_gb = round_1(total_free as f64 / (1024.0 * 1024.0 * 1024.0));
+            let used_bytes = total_bytes.saturating_sub(total_free);
+            let used_percent = ((used_bytes as f64 / total_bytes as f64) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u8;
+            let letter = root.trim_end_matches('\\').to_string();
+
+            out.push(DiskInfo {
+                letter,
+                path: root,
+                label,
+                total_gb,
+                free_gb,
+                used_percent,
+            });
+        }
+        out
+    }
+
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
 }

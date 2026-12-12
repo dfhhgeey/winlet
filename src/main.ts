@@ -17,12 +17,18 @@ import {
   EMPTY_PHONE_STATUS,
   EMPTY_RECORDING,
   fetchLyrics,
+  geminiCancelGeneration,
+  geminiPickImages,
+  geminiReadClipboardImage,
+  geminiSendMessage,
   getActiveTimers,
   getAgentsState,
   getClipboardHistory,
   getConfig,
   getControlLiveMetrics,
   getControlSnapshot,
+  getCurrencyRates,
+  getDisksInfo,
   getMediaState,
   getNotesData,
   getPhoneStatus,
@@ -49,6 +55,7 @@ import {
   listenDisplayChanged,
   listenFileDragHover,
   listenForceCollapse,
+  listenGeminiChunk,
   listenIndicatorsUpdate,
   listenLayoutFixed,
   listenMediaState,
@@ -90,6 +97,7 @@ import {
   phoneShareText,
   pickAndAddShelfFiles,
   pickAndAddShortcut,
+  pickCustomShortcutEntry,
   readSystemClipboardText,
   refreshWeather,
   reloadChatWebview,
@@ -121,7 +129,24 @@ import {
   uninstallOpencodePlugin,
   updateChatConfig,
   updateClipboardConfig,
+  updateTabsConfig,
   updateWeatherConfig,
+  listenPowerTimerUpdated,
+  widgetsCancelPowerTimer,
+  widgetsCleanTempFiles,
+  widgetsEmptyRecycleBin,
+  widgetsGetCleanupStats,
+  widgetsGetGpuStatus,
+  widgetsGetLocalPorts,
+  widgetsGetPowerTimer,
+  widgetsGetTopProcesses,
+  widgetsKillProcess,
+  widgetsListAudioOutputs,
+  widgetsSetAudioOutput,
+  widgetsStartPowerTimer,
+  widgetsGetCryptoRates,
+  widgetsRunMacro,
+  widgetsGetSteamHub,
 } from './core/ipc';
 import {
   buildGarlandSvgMarkup,
@@ -134,13 +159,16 @@ import {
   CANVAS_WIDTH,
   IslandController,
 } from './core/state-machine';
-import type {
-  AgentDecisionItem,
-  AgentsSnapshotPayload,
+import {
+  GEMINI_API_PROVIDER_ID,
+  type AgentDecisionItem,
+  type AgentsSnapshotPayload,
   AppConfig,
   AppShortcut,
   ChatRect,
   ClipboardEntry,
+  DiskInfo,
+  type GeminiImageAttachment,
   LyricsPayload,
   MediaStatePayload,
   NotesData,
@@ -150,12 +178,19 @@ import type {
   ShelfItem,
   SystemStatsPayload,
   TabId,
+  TabWidgetInstance,
+  TabWidgetKind,
   TimerEntry,
   VolumePayload,
   WeatherPayload,
 } from './core/types';
 import { renderAgentsTab } from './modules/agents';
-import { renderChatTab, type ChatUiState } from './modules/chat';
+import {
+  formatGeminiTranscript,
+  renderChatTab,
+  renderGeminiMessagesHtml,
+  type ChatUiState,
+} from './modules/chat';
 import { renderClipboardTab, type ClipboardUiState } from './modules/clipboard';
 import {
   createInitialControlUiState,
@@ -170,6 +205,37 @@ import {
   renderActionTiles,
   renderShortcutsDock,
 } from './modules/launcher';
+import {
+  canResizeWidgetInGrid,
+} from './modules/widgets/grid';
+import {
+  AmbientSoundEngine,
+  createInitialExtraWidgetsRuntime,
+  createInitialSystemWidgetsRuntime,
+  formatBytesCompact,
+  formatPillCurrencyBadge,
+  formatPowerCountdown,
+  generateRandomSecret,
+  getBookmarksFromWidget,
+  getHabitsFromWidget,
+  getLocalTodayIso,
+  getLocalYesterdayIso,
+  getMacrosFromWidget,
+  getTalliesFromWidget,
+  getTodosFromWidget,
+  patchMiniPlayerWidgets,
+  patchQuickTimersWidgets,
+  patchSingleWidgetCard,
+  patchWeatherMiniWidgets,
+  patchWidgetsLiveDom,
+  widgetsContainKind,
+  type AmbientTrackId,
+  type ExtraWidgetsRuntime,
+  type EyeBreakRuntimeState,
+  type RandomPickerRuntimeState,
+  type SystemWidgetsRuntime,
+  type WidgetsRenderContext,
+} from './modules/widgets';
 import {
   computeCurrentPositionMs,
   findActiveLyricIndex,
@@ -207,7 +273,11 @@ import {
 import { renderWeatherTab, type WeatherUiState } from './modules/weather';
 import { icons } from './ui/icons';
 import { renderNotificationContent } from './ui/notification';
-import { renderTabBody, TABS } from './ui/tabs';
+import {
+  getVisibleTabs,
+  getWidgetsForTab,
+  renderTabBody,
+} from './ui/tabs';
 
 async function bootstrap(): Promise<void> {
   // Глобальная защита от неперехваченных ошибок (чтобы сбой сети/IPC не ломал UI)
@@ -262,6 +332,9 @@ async function bootstrap(): Promise<void> {
   let latestIndicators: PillIndicatorsPayload = EMPTY_INDICATORS;
   let copiedBadgeActive = false;
   let copiedBadgeTimer: number | null = null;
+  let prevMicAppsKey = '';
+  let micAppLabel: string | null = null;
+  let micAppTimer: number | null = null;
   let unreadWinNotifs = 0;
   let pillLyricLine: string | null = null;
   let pillLyricsTickerId: number | null = null;
@@ -270,11 +343,35 @@ async function bootstrap(): Promise<void> {
   let lastSkinTopKey = '';
 
   let notesSaveTimer: number | null = null;
+  let latestDisks: DiskInfo[] = [];
+  let lastDisksFetchedAt = 0;
+  let lastTabsLayoutSig = JSON.stringify(config.tabs || {});
+  let lastRenderedPlayerSig = '';
   let controlTickerId: number | null = null;
   let controlLiveInFlight = false;
   const controlBrightnessTimers = new Map<string, number>();
   const controlAppVolTimers = new Map<string, number>();
   const controlUi: ControlUiState = createInitialControlUiState();
+
+  // Состояние продуктивных виджетов этапа 2 (хранится в памяти или в widget.settings)
+  const countdownEditingIds = new Set<string>();
+  const eyeBreakStates = new Map<string, EyeBreakRuntimeState>();
+  const randomResults = new Map<string, RandomPickerRuntimeState>();
+  let eyeBreakIntervalId: number | null = null;
+
+  // Состояние системных виджетов этапа 3 (обновляется лениво только при раскрытии)
+  const systemWidgets: SystemWidgetsRuntime = createInitialSystemWidgetsRuntime();
+  systemWidgets.powerStatus = await widgetsGetPowerTimer().catch(() => systemWidgets.powerStatus);
+  let systemWidgetsTickerId: number | null = null;
+  let systemWidgetsLiveInFlight = false;
+  let systemWidgetsTickCounter = 0;
+  let confirmKillTimer: number | null = null;
+
+  // Состояние виджетов этапа 4 (валюта/крипта, генератор, макросы, эмбиент, Steam)
+  const extraWidgets: ExtraWidgetsRuntime = createInitialExtraWidgetsRuntime();
+  const ambientEngine = new AmbientSoundEngine();
+  let lastCurrencyFetchedAt = 0;
+  let pillCurrencyTimerId: number | null = null;
   const phoneUi: PhoneUiState = {
     status: EMPTY_PHONE_STATUS,
     busy: false,
@@ -306,6 +403,13 @@ async function bootstrap(): Promise<void> {
       config.chat?.active_provider_id || config.chat?.providers?.[0]?.id || 'chatgpt',
     statuses: {},
     feedback: null,
+    geminiMessages: [],
+    geminiPendingImages: [],
+    geminiDraft: '',
+    geminiStreaming: false,
+    geminiRequestId: null,
+    geminiError: null,
+    geminiModelMenuOpen: false,
   };
 
   // Состояние вкладки «Текст» живёт в памяти сессии (сохраняется при сворачивании, сбрасывается при перезапуске)
@@ -405,8 +509,10 @@ async function bootstrap(): Promise<void> {
   let currentTimeStr = formatTime();
 
   const renderTabsHeader = (activeTab: TabId): void => {
-    tabsList.innerHTML = TABS.map(
-      (tab) => `
+    const visibleTabs = getVisibleTabs(config.tabs);
+    tabsList.innerHTML = visibleTabs
+      .map(
+        (tab) => `
         <button
           type="button"
           class="tab-btn ${tab.id === activeTab ? 'is-active' : ''}"
@@ -418,7 +524,8 @@ async function bootstrap(): Promise<void> {
           <span>${tab.label}</span>
         </button>
       `,
-    ).join('');
+      )
+      .join('');
   };
 
   let controller: IslandController;
@@ -441,6 +548,8 @@ async function bootstrap(): Promise<void> {
       agentsSnap,
       normalizePillSkin(config.pill_skin),
       config.pill_skin_color || '',
+      micAppLabel,
+      formatPillCurrencyBadge(config.pill, extraWidgets.fxRates, extraWidgets.cryptoRates),
     );
     controller.setIdleWidth(measureIdleWidth(idleView));
   };
@@ -527,7 +636,17 @@ async function bootstrap(): Promise<void> {
     }
     const tilesSlot = document.getElementById('home-tiles-slot');
     if (tilesSlot) {
-      tilesSlot.innerHTML = renderActionTiles(latestRecording);
+      let allowed: ActionTileId[] | undefined;
+      try {
+        const raw = tilesSlot.dataset.wgTilesFilter;
+        if (raw) {
+          const parsed = JSON.parse(raw) as ActionTileId[];
+          if (Array.isArray(parsed) && parsed.length > 0) allowed = parsed;
+        }
+      } catch {
+        allowed = undefined;
+      }
+      tilesSlot.innerHTML = renderActionTiles(latestRecording, allowed);
     }
     refreshIdlePill();
   };
@@ -654,6 +773,55 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const isComposableTab = (tabId: TabId): boolean =>
+    getWidgetsForTab(tabId, config.tabs) !== null;
+
+  const activeTabHasKind = (kinds: string[]): boolean => {
+    const widgets = getWidgetsForTab(controller.getActiveTab(), config.tabs);
+    return widgets ? widgetsContainKind(widgets, kinds) : false;
+  };
+
+  let islandWidgetDrag: {
+    cell: HTMLElement;
+    grid: HTMLElement;
+    tabId: TabId;
+    startX: number;
+    startY: number;
+    dragging: boolean;
+    initialOrder: string[];
+  } | null = null;
+
+  let islandWidgetResize: {
+    cell: HTMLElement;
+    handle: HTMLElement;
+    grid: HTMLElement;
+    tabId: TabId;
+    widgetId: string;
+    startCols: 1 | 2;
+    startRows: number;
+    curCols: 1 | 2;
+    curRows: number;
+    curValid: boolean;
+    startY: number;
+    gridRect: DOMRect;
+    cellStartRect: DOMRect;
+    hud: HTMLElement;
+  } | null = null;
+
+  const canSafelyRefreshActiveWidgets = (): boolean => {
+    if (
+      controller.getState() !== 'expanded' ||
+      controlUi.draggingSlider ||
+      islandWidgetDrag !== null ||
+      islandWidgetResize !== null
+    ) {
+      return false;
+    }
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl && activeEl.classList.contains('widget-focus-input')) return false;
+    return isComposableTab(controller.getActiveTab());
+  };
+
   const loadControlSnapshot = async (showSpinner: boolean): Promise<void> => {
     if (showSpinner && !controlUi.snapshot) {
       controlUi.loading = true;
@@ -661,11 +829,19 @@ async function bootstrap(): Promise<void> {
       refreshControlTabSlot();
     }
     try {
-      const snap = await getControlSnapshot();
+      const needDisks = activeTabHasKind(['pc_monitor']) && Date.now() - lastDisksFetchedAt > 10000;
+      const [snap, disks] = await Promise.all([
+        getControlSnapshot(),
+        needDisks ? getDisksInfo().catch(() => latestDisks) : Promise.resolve(latestDisks),
+      ]);
       controlUi.loading = false;
       controlUi.error = null;
       if (snap) {
         controlUi.snapshot = snap;
+      }
+      if (needDisks) {
+        latestDisks = disks;
+        lastDisksFetchedAt = Date.now();
       }
     } catch (err) {
       controlUi.loading = false;
@@ -673,15 +849,32 @@ async function bootstrap(): Promise<void> {
     }
     if (controller.getState() === 'expanded' && controller.getActiveTab() === 'control') {
       refreshControlTabSlot();
+    } else if (canSafelyRefreshActiveWidgets()) {
+      patchWidgetsLiveDom(tabContent, {
+        load: controlUi.snapshot?.load,
+        sessions: controlUi.snapshot?.sessions,
+        disks: latestDisks,
+        skipMixerUpdate: controlUi.draggingSlider,
+      });
     }
   };
 
   const pollControlLive = async (): Promise<void> => {
     if (controlLiveInFlight) return;
-    if (controller.getState() !== 'expanded' || controller.getActiveTab() !== 'control') return;
+    const onControl = controller.getActiveTab() === 'control';
+    const onWidgetMetrics = activeTabHasKind(['pc_monitor', 'volume_mixer']);
+    if (controller.getState() !== 'expanded' || (!onControl && !onWidgetMetrics)) return;
     controlLiveInFlight = true;
     try {
-      const live = await getControlLiveMetrics();
+      const needDisks = activeTabHasKind(['pc_monitor']) && Date.now() - lastDisksFetchedAt > 12000;
+      const [live, disks] = await Promise.all([
+        getControlLiveMetrics(),
+        needDisks ? getDisksInfo().catch(() => latestDisks) : Promise.resolve(latestDisks),
+      ]);
+      if (needDisks) {
+        latestDisks = disks;
+        lastDisksFetchedAt = Date.now();
+      }
       if (!live) return;
       if (controlUi.snapshot) {
         controlUi.snapshot.load = live.load;
@@ -690,6 +883,13 @@ async function bootstrap(): Promise<void> {
       }
       if (controller.getState() === 'expanded' && controller.getActiveTab() === 'control') {
         patchControlLiveDom(live.load, live.sessions, controlUi.draggingSlider);
+      } else if (canSafelyRefreshActiveWidgets()) {
+        patchWidgetsLiveDom(tabContent, {
+          load: live.load,
+          sessions: live.sessions,
+          disks: latestDisks,
+          skipMixerUpdate: controlUi.draggingSlider,
+        });
       }
     } catch (err) {
       console.error('Control live metrics error:', err);
@@ -700,7 +900,9 @@ async function bootstrap(): Promise<void> {
 
   const syncControlTicker = (): void => {
     const shouldRun =
-      controller.getState() === 'expanded' && controller.getActiveTab() === 'control';
+      controller.getState() === 'expanded' &&
+      (controller.getActiveTab() === 'control' ||
+        activeTabHasKind(['pc_monitor', 'volume_mixer']));
     if (shouldRun && controlTickerId === null) {
       controlTickerId = window.setInterval(() => {
         void pollControlLive();
@@ -807,10 +1009,14 @@ async function bootstrap(): Promise<void> {
     if (controller.getState() !== 'expanded' || controller.getActiveTab() !== 'chat') {
       return;
     }
+    const providerId = chatUi.activeProviderId;
+    if (providerId === GEMINI_API_PROVIDER_ID) {
+      await hideChatWebviews().catch(() => {});
+      return;
+    }
     const rect = measureChatHostRect();
     if (!rect) return;
 
-    const providerId = chatUi.activeProviderId;
     try {
       const status = await showChatWebview(providerId, rect);
       chatUi.statuses[status.provider_id] = status;
@@ -1075,20 +1281,445 @@ async function bootstrap(): Promise<void> {
   };
 
   const syncProgressTicker = (): void => {
+    const hasPlayer = activeTabHasKind(['player_full', 'player_mini']);
     const shouldRun =
       controller.getState() === 'expanded' &&
-      controller.getActiveTab() === 'home' &&
+      hasPlayer &&
       latestMedia.active &&
       latestMedia.is_playing;
 
-    if (shouldRun && progressTickerId === null) {
+    const tickProgress = (): void => {
       updatePlayerTimelineDom(latestMedia, latestLyrics);
-      progressTickerId = window.setInterval(() => {
-        updatePlayerTimelineDom(latestMedia, latestLyrics);
-      }, 250);
+      const fills = tabContent.querySelectorAll<HTMLElement>('[data-wg-progress-fill]');
+      if (fills.length > 0 && latestMedia.duration_ms > 0) {
+        const pos = computeCurrentPositionMs(latestMedia);
+        const pct = Math.min(100, Math.max(0, (pos / latestMedia.duration_ms) * 100));
+        fills.forEach((el) => {
+          el.style.width = `${pct.toFixed(1)}%`;
+        });
+      }
+    };
+
+    if (shouldRun && progressTickerId === null) {
+      tickProgress();
+      progressTickerId = window.setInterval(tickProgress, 250);
     } else if (!shouldRun && progressTickerId !== null) {
       window.clearInterval(progressTickerId);
       progressTickerId = null;
+    }
+  };
+
+  // Контекст рендера отдельных карточек виджетов (для точечного обновления без перерисовки вкладки)
+  const buildWidgetsContext = (): WidgetsRenderContext => {
+    const activeTab = controller ? controller.getActiveTab() : 'home';
+    return {
+      tabId: activeTab,
+      widgets: getWidgetsForTab(activeTab, config.tabs) || [],
+      stats: latestStats,
+      media: latestMedia,
+      volume: latestVolume,
+      lyrics: latestLyrics,
+      palette: currentPalette,
+      shortcuts: latestShortcuts,
+      fileDragHover,
+      weather: latestWeather,
+      recording: latestRecording,
+      notesData: latestNotes,
+      timers: latestTimers,
+      controlSnapshot: controlUi.snapshot,
+      disks: latestDisks,
+      visibleTabIds: getVisibleTabs(config.tabs).map((t) => t.id),
+      countdownEditingIds,
+      eyeBreakStates,
+      randomResults,
+      systemWidgets,
+      extraWidgets,
+      pillConfig: config.pill,
+    };
+  };
+
+  // Точечное обновление карточек указанного типа виджета на текущей вкладке без перезагрузки DOM
+  const patchWidgetsByKind = (kind: TabWidgetKind): void => {
+    if (controller.getState() !== 'expanded') return;
+    const widgets = getWidgetsForTab(controller.getActiveTab(), config.tabs);
+    if (!widgets || widgets.length === 0) return;
+    const ctx = buildWidgetsContext();
+    for (const w of widgets) {
+      if (w.kind === kind) {
+        patchSingleWidgetCard(tabContent, w, ctx);
+      }
+    }
+  };
+
+  // Загружает данные системных виджетов этапа 3 только если они реально присутствуют на активной вкладке
+  const loadActiveSystemWidgets = async (forceCleanupScan = false): Promise<void> => {
+    if (controller.getState() !== 'expanded' || !isComposableTab(controller.getActiveTab())) {
+      return;
+    }
+    const tasks: Array<Promise<void>> = [];
+
+    if (activeTabHasKind(['top_processes'])) {
+      tasks.push(
+        widgetsGetTopProcesses(systemWidgets.procSortBy)
+          .then((list) => {
+            systemWidgets.processes = list;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('top_processes');
+          })
+          .catch(() => {}),
+      );
+    }
+    if (activeTabHasKind(['gpu_status'])) {
+      tasks.push(
+        widgetsGetGpuStatus()
+          .then((gpu) => {
+            systemWidgets.gpuStatus = gpu;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('gpu_status');
+          })
+          .catch(() => {}),
+      );
+    }
+    if (activeTabHasKind(['audio_outputs'])) {
+      tasks.push(
+        widgetsListAudioOutputs()
+          .then((devs) => {
+            systemWidgets.audioOutputs = devs;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('audio_outputs');
+          })
+          .catch(() => {}),
+      );
+    }
+    if (activeTabHasKind(['local_ports'])) {
+      tasks.push(
+        widgetsGetLocalPorts()
+          .then((ports) => {
+            systemWidgets.localPorts = ports;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('local_ports');
+          })
+          .catch(() => {}),
+      );
+    }
+    if (
+      activeTabHasKind(['cleanup_tool']) &&
+      (systemWidgets.cleanupStats === null || forceCleanupScan)
+    ) {
+      systemWidgets.cleanupBusy = 'scan';
+      patchWidgetsByKind('cleanup_tool');
+      tasks.push(
+        widgetsGetCleanupStats()
+          .then((stats) => {
+            systemWidgets.cleanupStats = stats;
+          })
+          .catch(() => {})
+          .finally(() => {
+            systemWidgets.cleanupBusy = null;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('cleanup_tool');
+          }),
+      );
+    }
+    if (
+      activeTabHasKind(['currency_rates']) &&
+      (extraWidgets.fxRates === null || Date.now() - lastCurrencyFetchedAt > 600_000)
+    ) {
+      tasks.push(refreshCurrencyData(false));
+    }
+    if (activeTabHasKind(['steam_hub'])) {
+      tasks.push(
+        widgetsGetSteamHub()
+          .then((hub) => {
+            extraWidgets.steamHub = hub;
+            if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('steam_hub');
+          })
+          .catch(() => {}),
+      );
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+  };
+
+  const refreshCurrencyData = async (force = false): Promise<void> => {
+    extraWidgets.fxLoading = true;
+    try {
+      const [fx, crypto] = await Promise.all([
+        getCurrencyRates().catch(() => extraWidgets.fxRates),
+        widgetsGetCryptoRates(force).catch(() => extraWidgets.cryptoRates),
+      ]);
+      extraWidgets.fxRates = fx;
+      extraWidgets.cryptoRates = crypto;
+      lastCurrencyFetchedAt = Date.now();
+      if (config.pill.show_currency) {
+        refreshIdlePill();
+      }
+      if (controller.getState() === 'expanded' && activeTabHasKind(['currency_rates'])) {
+        patchWidgetsByKind('currency_rates');
+      }
+    } finally {
+      extraWidgets.fxLoading = false;
+    }
+  };
+
+  // Запускает редкий 15-минутный опрос курсов, ТОЛЬКО если пользователь включил их показ в пилюле
+  const syncPillCurrencyScheduler = (): void => {
+    const enabled = Boolean(config.pill.show_currency);
+    if (enabled) {
+      if (lastCurrencyFetchedAt === 0 || Date.now() - lastCurrencyFetchedAt > 900_000) {
+        void refreshCurrencyData(false);
+      }
+      if (pillCurrencyTimerId === null) {
+        pillCurrencyTimerId = window.setInterval(() => {
+          void refreshCurrencyData(false);
+        }, 900_000);
+      }
+    } else if (pillCurrencyTimerId !== null) {
+      window.clearInterval(pillCurrencyTimerId);
+      pillCurrencyTimerId = null;
+    }
+  };
+
+  const pollSystemWidgetsLive = async (): Promise<void> => {
+    if (systemWidgetsLiveInFlight) return;
+    if (
+      controller.getState() !== 'expanded' ||
+      !isComposableTab(controller.getActiveTab())
+    ) {
+      return;
+    }
+    const needProc = activeTabHasKind(['top_processes']);
+    const needGpu = activeTabHasKind(['gpu_status']);
+    if (!needProc && !needGpu) return;
+
+    systemWidgetsLiveInFlight = true;
+    try {
+      const jobs: Array<Promise<void>> = [];
+      if (needProc) {
+        jobs.push(
+          widgetsGetTopProcesses(systemWidgets.procSortBy)
+            .then((list) => {
+              systemWidgets.processes = list;
+              if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('top_processes');
+            })
+            .catch(() => {}),
+        );
+      }
+      if (needGpu) {
+        jobs.push(
+          widgetsGetGpuStatus()
+            .then((gpu) => {
+              systemWidgets.gpuStatus = gpu;
+              if (canSafelyRefreshActiveWidgets()) patchWidgetsByKind('gpu_status');
+            })
+            .catch(() => {}),
+        );
+      }
+      await Promise.all(jobs);
+    } finally {
+      systemWidgetsLiveInFlight = false;
+    }
+  };
+
+  // Таймер системных виджетов (запущен только при раскрытом острове, 0% CPU в простое)
+  const syncSystemWidgetsTicker = (): void => {
+    const expanded = controller.getState() === 'expanded';
+    const hasPowerClock =
+      expanded && systemWidgets.powerStatus.active && activeTabHasKind(['power_timer']);
+    const hasLivePoll =
+      expanded && activeTabHasKind(['top_processes', 'gpu_status']);
+    const shouldRun = hasPowerClock || hasLivePoll;
+
+    if (shouldRun && systemWidgetsTickerId === null) {
+      systemWidgetsTickCounter = 0;
+      systemWidgetsTickerId = window.setInterval(() => {
+        systemWidgetsTickCounter += 1;
+        if (systemWidgets.powerStatus.active && activeTabHasKind(['power_timer'])) {
+          const text = formatPowerCountdown(systemWidgets.powerStatus.target_unix_ms);
+          tabContent.querySelectorAll<HTMLElement>('[data-wg-power-clock]').forEach((el) => {
+            el.textContent = text;
+          });
+        }
+        if (systemWidgetsTickCounter % 2 === 0) {
+          void pollSystemWidgetsLive();
+        }
+      }, 1000);
+    } else if (!shouldRun && systemWidgetsTickerId !== null) {
+      window.clearInterval(systemWidgetsTickerId);
+      systemWidgetsTickerId = null;
+    }
+  };
+
+  // Поиск виджета на Главной или в любой пользовательской вкладке
+  const findWidgetInTabs = (
+    widgetId: string,
+  ): { widget: TabWidgetInstance; isHome: boolean; customIdx: number; idx: number } | null => {
+    const home = config.tabs?.home_widgets;
+    if (Array.isArray(home)) {
+      const idx = home.findIndex((w) => w.id === widgetId);
+      if (idx >= 0) {
+        return { widget: home[idx], isHome: true, customIdx: -1, idx };
+      }
+    }
+    const customs = config.tabs?.custom_tabs || [];
+    for (let k = 0; k < customs.length; k += 1) {
+      const idx = customs[k].widgets.findIndex((w) => w.id === widgetId);
+      if (idx >= 0) {
+        return { widget: customs[k].widgets[idx], isHome: false, customIdx: k, idx };
+      }
+    }
+    return null;
+  };
+
+  // Сохраняет настройки виджета без полного перерендера вкладки и без мигания анимации
+  const mutateWidgetData = (
+    widgetId: string,
+    mutator: (widget: TabWidgetInstance) => void,
+    options?: { persist?: boolean; patchDom?: boolean },
+  ): TabWidgetInstance | null => {
+    const found = findWidgetInTabs(widgetId);
+    if (!found || !config.tabs) return null;
+
+    const clonedWidget: TabWidgetInstance = {
+      ...found.widget,
+      settings: { ...(found.widget.settings || {}) },
+    };
+    mutator(clonedWidget);
+
+    const nextTabs = { ...config.tabs };
+    if (found.isHome && Array.isArray(nextTabs.home_widgets)) {
+      const nextHome = [...nextTabs.home_widgets];
+      nextHome[found.idx] = clonedWidget;
+      nextTabs.home_widgets = nextHome;
+    } else if (!found.isHome && Array.isArray(nextTabs.custom_tabs)) {
+      const nextCustoms = [...nextTabs.custom_tabs];
+      const targetTab = nextCustoms[found.customIdx];
+      if (!targetTab) return null;
+      const nextList = [...targetTab.widgets];
+      nextList[found.idx] = clonedWidget;
+      nextCustoms[found.customIdx] = { ...targetTab, widgets: nextList };
+      nextTabs.custom_tabs = nextCustoms;
+    }
+
+    config.tabs = nextTabs;
+    if (options?.patchDom !== false) {
+      patchSingleWidgetCard(tabContent, clonedWidget, buildWidgetsContext());
+    }
+    if (options?.persist !== false) {
+      lastTabsLayoutSig = JSON.stringify(nextTabs);
+      void updateTabsConfig(nextTabs).catch((err) =>
+        console.error('Widget settings save error:', err),
+      );
+    }
+    return clonedWidget;
+  };
+
+  const getOrInitEyeBreak = (widget: TabWidgetInstance): EyeBreakRuntimeState => {
+    const existing = eyeBreakStates.get(widget.id);
+    if (existing) return existing;
+    const workMin =
+      typeof widget.settings?.work_min === 'number' && widget.settings.work_min > 0
+        ? widget.settings.work_min
+        : 20;
+    const created: EyeBreakRuntimeState = {
+      workMin,
+      phase: 'work',
+      running: false,
+      remainingSec: workMin * 60,
+    };
+    eyeBreakStates.set(widget.id, created);
+    return created;
+  };
+
+  // Мягкий звуковой сигнал переключения фазы 20-20-20 через Web Audio API
+  const playGentleChime = (): void => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.11);
+        gain.gain.setValueAtTime(0.001, now + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.055, now + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.11);
+        osc.stop(now + i * 0.11 + 0.3);
+      });
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 650);
+    } catch {
+      // Аудио не критично
+    }
+  };
+
+  const syncEyeBreakTicker = (): void => {
+    let anyRunning = false;
+    for (const [wid, st] of eyeBreakStates.entries()) {
+      if (!findWidgetInTabs(wid)) {
+        eyeBreakStates.delete(wid);
+        continue;
+      }
+      if (st.running) {
+        anyRunning = true;
+      }
+    }
+
+    if (anyRunning && eyeBreakIntervalId === null) {
+      eyeBreakIntervalId = window.setInterval(() => {
+        let stillRunning = false;
+        for (const [wid, st] of eyeBreakStates.entries()) {
+          const found = findWidgetInTabs(wid);
+          if (!found) {
+            eyeBreakStates.delete(wid);
+            continue;
+          }
+          if (!st.running) continue;
+          stillRunning = true;
+          st.remainingSec -= 1;
+
+          if (st.remainingSec <= 0) {
+            if (st.phase === 'work') {
+              st.phase = 'rest';
+              st.remainingSec = 20;
+              playGentleChime();
+              controller.showNotification({
+                title: 'Перерыв для глаз (20-20-20)',
+                subtitle: 'Посмотрите 20 секунд вдаль на 6 метров',
+                durationMs: 5000,
+              });
+            } else {
+              st.phase = 'work';
+              st.remainingSec = st.workMin * 60;
+              playGentleChime();
+              controller.showNotification({
+                title: 'Отдых завершён',
+                subtitle: `Следующий цикл: ${st.workMin} мин`,
+                durationMs: 3200,
+              });
+            }
+            patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+          } else {
+            const clockEl = tabContent.querySelector<HTMLElement>(
+              `[data-wg-eye-clock="${CSS.escape(wid)}"]`,
+            );
+            if (clockEl) {
+              clockEl.textContent = formatRecDuration(st.remainingSec);
+            }
+          }
+        }
+        if (!stillRunning && eyeBreakIntervalId !== null) {
+          window.clearInterval(eyeBreakIntervalId);
+          eyeBreakIntervalId = null;
+        }
+      }, 1000);
+    } else if (!anyRunning && eyeBreakIntervalId !== null) {
+      window.clearInterval(eyeBreakIntervalId);
+      eyeBreakIntervalId = null;
     }
   };
 
@@ -1121,9 +1752,17 @@ async function bootstrap(): Promise<void> {
       controlUi,
       phoneUi,
       agentsSnap,
+      tabsConfig: config.tabs,
+      disks: latestDisks,
+      countdownEditingIds,
+      eyeBreakStates,
+      randomResults,
+      systemWidgets,
+      extraWidgets,
     });
     syncProgressTicker();
     syncControlTicker();
+    syncSystemWidgetsTicker();
   };
 
   const showNotificationInSlot = (payload: NotificationPayload): void => {
@@ -1154,7 +1793,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
     latestLyrics = fetched;
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'home') {
+    if (controller.getState() === 'expanded' && document.getElementById('home-player-slot')) {
       refreshHomePlayerSlot();
     }
     syncPillLyricsTicker();
@@ -1251,28 +1890,46 @@ async function bootstrap(): Promise<void> {
             unreadWinNotifs = 0;
             refreshIdlePill();
           }
-          if (controller.getActiveTab() === 'home') {
-            refreshHomePlayerSlot();
-            refreshHomeShortcutsSlot();
-          } else if (controller.getActiveTab() === 'weather') {
+          const activeTab = controller.getActiveTab();
+          if (isComposableTab(activeTab)) {
+            const pSig = `${latestMedia.track_key}|${latestMedia.is_playing}|${latestMedia.thumbnail ? 1 : 0}`;
+            if (pSig !== lastRenderedPlayerSig) {
+              lastRenderedPlayerSig = pSig;
+              if (activeTabHasKind(['player_mini'])) {
+                patchMiniPlayerWidgets(tabContent, latestMedia, latestVolume, currentPalette);
+              }
+              if (document.getElementById('home-player-slot')) {
+                refreshHomePlayerSlot();
+              }
+            }
+            updateVolumeDom(latestVolume);
+            updateControlMasterVolumeDom(latestVolume);
+            tabContent.querySelectorAll<HTMLElement>('[data-wg-master-pct]').forEach((h) => {
+              h.textContent = `${latestVolume.muted ? 0 : latestVolume.level}%`;
+            });
+            if (activeTabHasKind(['pc_monitor', 'volume_mixer'])) {
+              void loadControlSnapshot(false);
+            }
+            void loadActiveSystemWidgets(false);
+          } else if (activeTab === 'weather') {
             refreshWeatherTabSlot();
-          } else if (controller.getActiveTab() === 'clipboard') {
+          } else if (activeTab === 'clipboard') {
             refreshClipboardTabSlot();
-          } else if (controller.getActiveTab() === 'text') {
+          } else if (activeTab === 'text') {
             refreshTextToolsTabSlot();
-          } else if (controller.getActiveTab() === 'chat') {
+          } else if (activeTab === 'chat') {
             refreshChatTabSlot();
-          } else if (controller.getActiveTab() === 'shelf') {
+          } else if (activeTab === 'shelf') {
             refreshShelfTabSlot();
-          } else if (controller.getActiveTab() === 'notes') {
+          } else if (activeTab === 'notes') {
             refreshNotesTabSlot();
-          } else if (controller.getActiveTab() === 'control') {
+          } else if (activeTab === 'control') {
             refreshControlTabSlot();
             void loadControlSnapshot(controlUi.snapshot === null);
-          } else if (controller.getActiveTab() === 'phone') {
+          } else if (activeTab === 'phone') {
             refreshPhoneTabSlot();
             void loadPhoneStatus();
-          } else if (controller.getActiveTab() === 'agents') {
+          } else if (activeTab === 'agents') {
             refreshAgentsTabSlot();
           }
         } else {
@@ -1285,6 +1942,7 @@ async function bootstrap(): Promise<void> {
         }
         syncProgressTicker();
         syncControlTicker();
+        syncSystemWidgetsTicker();
         syncPillLyricsTicker();
         const g = controller.getCurrentGeometry();
         lastSkinTopKey = '';
@@ -1331,11 +1989,21 @@ async function bootstrap(): Promise<void> {
         }
         if (tab === 'control' && controller.getState() === 'expanded') {
           void loadControlSnapshot(controlUi.snapshot === null);
+        } else if (
+          isComposableTab(tab) &&
+          controller.getState() === 'expanded' &&
+          activeTabHasKind(['pc_monitor', 'volume_mixer'])
+        ) {
+          void loadControlSnapshot(false);
         }
         if (tab === 'phone' && controller.getState() === 'expanded') {
           void loadPhoneStatus();
         }
+        if (isComposableTab(tab) && controller.getState() === 'expanded') {
+          void loadActiveSystemWidgets(false);
+        }
         syncControlTicker();
+        syncSystemWidgetsTicker();
       },
     },
     pulsePath,
@@ -1379,6 +2047,292 @@ async function bootstrap(): Promise<void> {
     });
   }
 
+  // Вспомогательная мутация настроек тематического дока ярлыков внутри виджета
+  const updateCustomDockItems = async (
+    widgetId: string,
+    mutator: (items: AppShortcut[]) => AppShortcut[],
+  ): Promise<void> => {
+    const tabs = config.tabs;
+    if (!tabs) return;
+    const patchList = (list: typeof tabs.home_widgets) =>
+      list.map((w) => {
+        if (w.id !== widgetId) return w;
+        const cur = Array.isArray(w.settings?.items) ? (w.settings!.items as AppShortcut[]) : [];
+        return {
+          ...w,
+          settings: { ...(w.settings || {}), mode: 'custom', items: mutator(cur) },
+        };
+      });
+    const nextTabs = {
+      ...tabs,
+      home_widgets: patchList(tabs.home_widgets),
+      custom_tabs: tabs.custom_tabs.map((ct) => ({
+        ...ct,
+        widgets: patchList(ct.widgets),
+      })),
+    };
+    const updated = await updateTabsConfig(nextTabs);
+    config = updated;
+    controller.updateConfig(updated);
+    if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
+      renderTabContent(controller.getActiveTab());
+    }
+  };
+
+  // Растягивание и сужение любого блока мышкой прямо в сетке «Главной» и своих вкладок
+  tabContent.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const rawTarget = event.target as HTMLElement;
+    const resizeHandle = rawTarget.closest<HTMLElement>('[data-wg-resize-handle]');
+    if (!resizeHandle) return;
+    const cell = resizeHandle.closest<HTMLElement>('.wg-cell');
+    const grid = cell?.closest<HTMLElement>('.widgets-tab-grid');
+    const widgetId = cell?.dataset.widgetId || '';
+    if (!cell || !grid || !widgetId) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const curCols = (Number(cell.dataset.wgCols || '1') === 2 ? 2 : 1) as 1 | 2;
+    const curRows = Math.max(1, Math.min(4, Number(cell.dataset.wgRows || '1')));
+    const hud = document.createElement('span');
+    hud.className = 'wg-size-hud';
+    hud.textContent = `${curCols} × ${curRows}`;
+    cell.appendChild(hud);
+    cell.classList.add('is-resizing');
+    controller.setPinnedOpen(true);
+
+    islandWidgetResize = {
+      cell,
+      handle: resizeHandle,
+      grid,
+      tabId: controller.getActiveTab(),
+      widgetId,
+      startCols: curCols,
+      startRows: curRows,
+      curCols,
+      curRows,
+      curValid: true,
+      startY: event.clientY,
+      gridRect: grid.getBoundingClientRect(),
+      cellStartRect: cell.getBoundingClientRect(),
+      hud,
+    };
+    try {
+      resizeHandle.setPointerCapture(event.pointerId);
+    } catch {
+      // Безопасно игнорируем
+    }
+  });
+
+  tabContent.addEventListener('pointermove', (event) => {
+    if (!islandWidgetResize) return;
+    const st = islandWidgetResize;
+    const midX = st.gridRect.left + st.gridRect.width * 0.5;
+    let desiredCols: 1 | 2 = st.startCols;
+    if (st.cellStartRect.left < midX - 12) {
+      desiredCols = event.clientX > st.gridRect.left + st.gridRect.width * 0.54 ? 2 : 1;
+    } else {
+      desiredCols = event.clientX < st.gridRect.left + st.gridRect.width * 0.46 ? 2 : 1;
+    }
+
+    const rowUnit = Math.max(40, st.gridRect.height / 4);
+    const dyRows = Math.round((event.clientY - st.startY) / rowUnit);
+    const desiredRows = Math.max(1, Math.min(4, st.startRows + dyRows));
+
+    const curList = getWidgetsForTab(st.tabId, config.tabs) || [];
+    const fits = canResizeWidgetInGrid(curList, st.widgetId, desiredCols, desiredRows);
+    st.curCols = desiredCols;
+    st.curRows = desiredRows;
+    st.curValid = fits;
+
+    if (fits) {
+      st.cell.classList.remove('is-resize-blocked');
+      st.cell.style.gridColumn = `span ${desiredCols}`;
+      st.cell.style.gridRow = `span ${desiredRows}`;
+      st.cell.dataset.wgCols = String(desiredCols);
+      st.cell.dataset.wgRows = String(desiredRows);
+      st.hud.textContent = `${desiredCols} × ${desiredRows}`;
+    } else {
+      st.cell.classList.add('is-resize-blocked');
+      st.hud.textContent = `${desiredCols} × ${desiredRows} · нет места`;
+    }
+  });
+
+  const finishIslandWidgetResize = (event: PointerEvent, cancelled: boolean): void => {
+    if (!islandWidgetResize) return;
+    const st = islandWidgetResize;
+    islandWidgetResize = null;
+    st.cell.classList.remove('is-resizing', 'is-resize-blocked');
+    st.hud.remove();
+    try {
+      if (st.handle.hasPointerCapture(event.pointerId)) {
+        st.handle.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Безопасно игнорируем
+    }
+    controller.setPinnedOpen(false);
+
+    if (
+      cancelled ||
+      !st.curValid ||
+      (st.curCols === st.startCols && st.curRows === st.startRows) ||
+      !config.tabs
+    ) {
+      st.cell.style.gridColumn = `span ${st.startCols}`;
+      st.cell.style.gridRow = `span ${st.startRows}`;
+      st.cell.dataset.wgCols = String(st.startCols);
+      st.cell.dataset.wgRows = String(st.startRows);
+      return;
+    }
+
+    const patchList = (list: TabWidgetInstance[]): TabWidgetInstance[] =>
+      list.map((w) =>
+        w.id === st.widgetId
+          ? {
+              ...w,
+              span: st.curCols === 2 ? 'full' : 'half',
+              rows: st.curRows,
+            }
+          : w,
+      );
+    const nextTabs = {
+      ...config.tabs,
+      home_widgets: st.tabId === 'home' ? patchList(config.tabs.home_widgets) : config.tabs.home_widgets,
+      custom_tabs: config.tabs.custom_tabs.map((ct) =>
+        ct.id === st.tabId ? { ...ct, widgets: patchList(ct.widgets) } : ct,
+      ),
+    };
+    void updateTabsConfig(nextTabs).then((updated) => {
+      config = updated;
+      controller.updateConfig(updated);
+      if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
+        renderTabContent(controller.getActiveTab());
+      }
+    });
+  };
+
+  tabContent.addEventListener('pointerup', (ev) => finishIslandWidgetResize(ev, false));
+  tabContent.addEventListener('pointercancel', (ev) => finishIslandWidgetResize(ev, true));
+
+  // Перетаскивание блоков мышкой прямо в сетке «Главной» и своих вкладок
+  tabContent.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || islandWidgetResize !== null) return;
+    const rawTarget = event.target as HTMLElement;
+    if (rawTarget.closest('button, input, textarea, select, a, .shortcut-item, [data-wg-resize-handle]')) return;
+    const handle = rawTarget.closest<HTMLElement>('[data-wg-drag-handle], .wg-head');
+    if (!handle) return;
+    const cell = handle.closest<HTMLElement>('.wg-cell');
+    const grid = cell?.closest<HTMLElement>('.widgets-tab-grid');
+    if (!cell || !grid) return;
+
+    const initialOrder = Array.from(grid.querySelectorAll<HTMLElement>('.wg-cell'))
+      .map((el) => el.dataset.widgetId || '')
+      .filter(Boolean);
+    if (initialOrder.length < 2) return;
+
+    islandWidgetDrag = {
+      cell,
+      grid,
+      tabId: controller.getActiveTab(),
+      startX: event.clientX,
+      startY: event.clientY,
+      dragging: false,
+      initialOrder,
+    };
+    try {
+      cell.setPointerCapture(event.pointerId);
+    } catch {
+      // Безопасно игнорируем
+    }
+  });
+
+  tabContent.addEventListener('pointermove', (event) => {
+    if (!islandWidgetDrag) return;
+    const dist = Math.hypot(
+      event.clientX - islandWidgetDrag.startX,
+      event.clientY - islandWidgetDrag.startY,
+    );
+    if (!islandWidgetDrag.dragging && dist > 6) {
+      islandWidgetDrag.dragging = true;
+      islandWidgetDrag.cell.classList.add('is-dragging');
+      controller.setPinnedOpen(true);
+    }
+    if (!islandWidgetDrag.dragging) return;
+
+    const cells = Array.from(islandWidgetDrag.grid.querySelectorAll<HTMLElement>('.wg-cell'));
+    for (const other of cells) {
+      if (other === islandWidgetDrag.cell) continue;
+      const r = other.getBoundingClientRect();
+      if (
+        event.clientX >= r.left &&
+        event.clientX <= r.right &&
+        event.clientY >= r.top &&
+        event.clientY <= r.bottom
+      ) {
+        const dragIdx = cells.indexOf(islandWidgetDrag.cell);
+        const otherIdx = cells.indexOf(other);
+        if (dragIdx < otherIdx) {
+          islandWidgetDrag.grid.insertBefore(islandWidgetDrag.cell, other.nextSibling);
+        } else {
+          islandWidgetDrag.grid.insertBefore(islandWidgetDrag.cell, other);
+        }
+        break;
+      }
+    }
+  });
+
+  const finishIslandWidgetDrag = (event: PointerEvent, cancelled: boolean): void => {
+    if (!islandWidgetDrag) return;
+    const { cell, grid, tabId, dragging, initialOrder } = islandWidgetDrag;
+    islandWidgetDrag = null;
+    cell.classList.remove('is-dragging');
+    try {
+      if (cell.hasPointerCapture(event.pointerId)) {
+        cell.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Безопасно игнорируем
+    }
+    if (!dragging) return;
+    controller.setPinnedOpen(false);
+    if (cancelled) return;
+
+    const orderedIds = Array.from(grid.querySelectorAll<HTMLElement>('.wg-cell'))
+      .map((el) => el.dataset.widgetId || '')
+      .filter(Boolean);
+    if (
+      orderedIds.length === 0 ||
+      orderedIds.join(',') === initialOrder.join(',') ||
+      !config.tabs
+    ) {
+      return;
+    }
+
+    const reorder = (list: TabWidgetInstance[]): TabWidgetInstance[] => {
+      const map = new Map(list.map((w) => [w.id, w]));
+      const next = orderedIds.map((id) => map.get(id)).filter(Boolean) as TabWidgetInstance[];
+      const rest = list.filter((w) => !orderedIds.includes(w.id));
+      return [...next, ...rest];
+    };
+    const nextTabs = {
+      ...config.tabs,
+      home_widgets:
+        tabId === 'home' ? reorder(config.tabs.home_widgets) : config.tabs.home_widgets,
+      custom_tabs: config.tabs.custom_tabs.map((ct) =>
+        ct.id === tabId ? { ...ct, widgets: reorder(ct.widgets) } : ct,
+      ),
+    };
+    void updateTabsConfig(nextTabs).then((updated) => {
+      config = updated;
+      controller.updateConfig(updated);
+    });
+  };
+
+  tabContent.addEventListener('pointerup', (ev) => finishIslandWidgetDrag(ev, false));
+  tabContent.addEventListener('pointercancel', (ev) => finishIslandWidgetDrag(ev, true));
+
   // Привязываем перетаскивание порядка, запуск по клику и удаление по ПКМ в доке ярлыков
   bindShortcutsDockInteractions(tabContent, {
     onLaunch: (path) => {
@@ -1390,13 +2344,26 @@ async function bootstrap(): Promise<void> {
         });
       });
     },
-    onRemove: (id) => {
+    onRemove: (id, customDockId) => {
+      if (customDockId) {
+        void updateCustomDockItems(customDockId, (items) => items.filter((s) => s.id !== id));
+        return;
+      }
       void removeShortcut(id).then((updated) => {
         latestShortcuts = updated;
         refreshHomeShortcutsSlot();
       });
     },
-    onReorder: (orderedIds) => {
+    onReorder: (orderedIds, customDockId) => {
+      if (customDockId) {
+        void updateCustomDockItems(customDockId, (items) => {
+          const map = new Map(items.map((i) => [i.id, i]));
+          const reordered = orderedIds.map((oid) => map.get(oid)).filter(Boolean) as AppShortcut[];
+          const rest = items.filter((i) => !orderedIds.includes(i.id));
+          return [...reordered, ...rest];
+        });
+        return;
+      }
       void reorderShortcuts(orderedIds).then((updated) => {
         latestShortcuts = updated;
       });
@@ -1678,7 +2645,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // -5. Вкладка «Управление»: Wi-Fi, Bluetooth, микшер громкости, системные ссылки
+    // -5. Вкладка «Управление»: Wi-Fi, Bluetooth, яркость и микшер громкости приложений
     if (target.closest('#btn-ctrl-refresh')) {
       void loadControlSnapshot(false);
       return;
@@ -1763,8 +2730,10 @@ async function bootstrap(): Promise<void> {
           const item = controlUi.snapshot?.sessions.find((s) => s.key === key);
           if (item) {
             item.muted = muted;
-            if (controlUi.snapshot) {
+            if (controlUi.snapshot && controller.getActiveTab() === 'control') {
               patchControlLiveDom(controlUi.snapshot.load, controlUi.snapshot.sessions, false);
+            } else if (controlUi.snapshot && isComposableTab(controller.getActiveTab())) {
+              patchWidgetsLiveDom(tabContent, { sessions: controlUi.snapshot.sessions });
             }
           }
         })
@@ -2025,7 +2994,169 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // -2. Вкладка «Чат»: переключение провайдеров, обновление, новый чат, вставка из буфера, браузер
+    // -2. Вкладка «Чат»: встроенный Gemini API (ai.google.com) и веб-провайдеры
+    const addGeminiImages = (incoming: GeminiImageAttachment[]): void => {
+      if (incoming.length === 0) return;
+      const merged = [...chatUi.geminiPendingImages, ...incoming];
+      const limited = merged.slice(0, 4);
+      chatUi.geminiPendingImages = limited;
+      chatUi.geminiError = null;
+      refreshChatTabSlot();
+      if (merged.length > 4) {
+        setChatFeedback('info', 'Максимум 4 фото за сообщение');
+      } else {
+        setChatFeedback('success', `Фото прикреплено (${limited.length})`);
+      }
+    };
+
+    const sendGeminiPrompt = (): void => {
+      if (chatUi.geminiStreaming) return;
+      const text = chatUi.geminiDraft.trim();
+      const pendingImages = [...chatUi.geminiPendingImages];
+      if (!text && pendingImages.length === 0) return;
+
+      const reqId = `gem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      chatUi.geminiError = null;
+      chatUi.geminiDraft = '';
+      chatUi.geminiPendingImages = [];
+      const historyToSend = [
+        ...chatUi.geminiMessages,
+        {
+          role: 'user' as const,
+          text,
+          ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
+        },
+      ];
+      chatUi.geminiMessages = [...historyToSend, { role: 'model' as const, text: '' }];
+      chatUi.geminiStreaming = true;
+      chatUi.geminiRequestId = reqId;
+      refreshChatTabSlot();
+
+      const msgBox = document.getElementById('chat-gemini-messages');
+      if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+      const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+      inp?.focus();
+
+      void geminiSendMessage(reqId, historyToSend, config.chat.gemini_model).catch((err) => {
+        if (chatUi.geminiRequestId === reqId) {
+          chatUi.geminiStreaming = false;
+          chatUi.geminiRequestId = null;
+          chatUi.geminiError = String(err);
+          const last = chatUi.geminiMessages[chatUi.geminiMessages.length - 1];
+          if (last && last.role === 'model' && !last.text) {
+            chatUi.geminiMessages = chatUi.geminiMessages.slice(0, -1);
+          }
+          if (controller.getActiveTab() === 'chat' && chatUi.activeProviderId === GEMINI_API_PROVIDER_ID) {
+            refreshChatTabSlot();
+          }
+        }
+      });
+    };
+
+    if (target.closest('#btn-chat-open-settings')) {
+      void openSettingsWindow();
+      return;
+    }
+
+    if (target.closest('#btn-chat-get-key')) {
+      void openExternalTarget('https://aistudio.google.com/apikey');
+      return;
+    }
+
+    if (target.closest('#btn-chat-gemini-model-menu')) {
+      chatUi.geminiModelMenuOpen = !chatUi.geminiModelMenuOpen;
+      refreshChatTabSlot();
+      return;
+    }
+
+    const gemModelBtn = target.closest<HTMLButtonElement>('[data-gemini-model]');
+    if (gemModelBtn && gemModelBtn.dataset.geminiModel) {
+      const model = gemModelBtn.dataset.geminiModel;
+      chatUi.geminiModelMenuOpen = false;
+      void updateChatConfig({ ...config.chat, gemini_model: model }).then((updated) => {
+        config = updated;
+        controller.updateConfig(updated);
+        refreshChatTabSlot();
+      });
+      return;
+    }
+
+    if (chatUi.geminiModelMenuOpen && !target.closest('.chat-gemini-model-wrap')) {
+      chatUi.geminiModelMenuOpen = false;
+      refreshChatTabSlot();
+    }
+
+    if (target.closest('#btn-chat-copy-all')) {
+      const transcript = formatGeminiTranscript(chatUi.geminiMessages);
+      if (!transcript) {
+        setChatFeedback('info', 'Чат пуст');
+        return;
+      }
+      void copyTextToClipboard(transcript)
+        .then(() => {
+          setChatFeedback('success', 'Чат скопирован');
+        })
+        .catch((err) => {
+          setChatFeedback('error', String(err));
+        });
+      return;
+    }
+
+    if (target.closest('#btn-chat-gemini-attach')) {
+      if (chatUi.geminiStreaming) return;
+      controller.setPinnedOpen(true);
+      void geminiPickImages()
+        .then((picked) => {
+          if (picked.length > 0) {
+            addGeminiImages(picked);
+          }
+        })
+        .catch((err) => {
+          setChatFeedback('error', String(err));
+        })
+        .finally(() => {
+          controller.setPinnedOpen(false);
+          const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+          inp?.focus();
+        });
+      return;
+    }
+
+    const gemRmImgBtn = target.closest<HTMLButtonElement>('[data-gemini-rm-img]');
+    if (gemRmImgBtn && gemRmImgBtn.dataset.geminiRmImg !== undefined) {
+      const idx = Number(gemRmImgBtn.dataset.geminiRmImg);
+      if (!Number.isNaN(idx) && idx >= 0) {
+        chatUi.geminiPendingImages = chatUi.geminiPendingImages.filter((_, i) => i !== idx);
+        refreshChatTabSlot();
+      }
+      return;
+    }
+
+    const gemCopyBtn = target.closest<HTMLButtonElement>('[data-gemini-copy-idx]');
+    if (gemCopyBtn && gemCopyBtn.dataset.geminiCopyIdx !== undefined) {
+      const idx = Number(gemCopyBtn.dataset.geminiCopyIdx);
+      const item = chatUi.geminiMessages[idx];
+      if (item?.text) {
+        void copyTextToClipboard(item.text).then(() => {
+          setChatFeedback('success', item.role === 'user' ? 'Сообщение скопировано' : 'Ответ скопирован');
+        });
+      }
+      return;
+    }
+
+    if (target.closest('#btn-chat-gemini-send')) {
+      sendGeminiPrompt();
+      return;
+    }
+
+    if (target.closest('#btn-chat-gemini-stop')) {
+      chatUi.geminiStreaming = false;
+      chatUi.geminiRequestId = null;
+      void geminiCancelGeneration();
+      refreshChatTabSlot();
+      return;
+    }
+
     const chatProvBtn = target.closest<HTMLButtonElement>('[data-chat-provider]');
     if (chatProvBtn && chatProvBtn.dataset.chatProvider) {
       const nextId = chatProvBtn.dataset.chatProvider;
@@ -2058,6 +3189,19 @@ async function bootstrap(): Promise<void> {
     }
 
     if (target.closest('#btn-chat-new')) {
+      if (chatUi.activeProviderId === GEMINI_API_PROVIDER_ID) {
+        if (chatUi.geminiStreaming) {
+          void geminiCancelGeneration();
+        }
+        chatUi.geminiStreaming = false;
+        chatUi.geminiRequestId = null;
+        chatUi.geminiMessages = [];
+        chatUi.geminiPendingImages = [];
+        chatUi.geminiError = null;
+        refreshChatTabSlot();
+        setChatFeedback('info', 'Новый чат');
+        return;
+      }
       const rect = measureChatHostRect();
       if (rect) {
         void newChatWebview(chatUi.activeProviderId, rect)
@@ -2068,6 +3212,36 @@ async function bootstrap(): Promise<void> {
     }
 
     if (target.closest('#btn-chat-paste')) {
+      if (chatUi.activeProviderId === GEMINI_API_PROVIDER_ID) {
+        void (async () => {
+          try {
+            const clipText = await readSystemClipboardText();
+            if (clipText) {
+              chatUi.geminiDraft = chatUi.geminiDraft
+                ? `${chatUi.geminiDraft}\n${clipText}`
+                : clipText;
+              refreshChatTabSlot();
+              const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+              inp?.focus();
+              setChatFeedback('success', 'Вставлено');
+              return;
+            }
+            const clipImg = await geminiReadClipboardImage();
+            if (clipImg) {
+              chatUi.geminiPendingImages = [...chatUi.geminiPendingImages, clipImg].slice(0, 4);
+              refreshChatTabSlot();
+              const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+              inp?.focus();
+              setChatFeedback('success', 'Фото прикреплено');
+              return;
+            }
+            setChatFeedback('info', 'Буфер пуст');
+          } catch (err) {
+            setChatFeedback('error', String(err));
+          }
+        })();
+        return;
+      }
       void pasteClipboardIntoChat(chatUi.activeProviderId)
         .then(() => setChatFeedback('success', 'Вставлено'))
         .catch((err) => setChatFeedback('error', String(err)));
@@ -2075,6 +3249,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (target.closest('#btn-chat-browser') || target.closest('#btn-chat-error-browser')) {
+      if (chatUi.activeProviderId === GEMINI_API_PROVIDER_ID) {
+        void openExternalTarget('https://aistudio.google.com/');
+        return;
+      }
       void openChatInBrowser(chatUi.activeProviderId).catch((err) => {
         setChatFeedback('error', String(err));
       });
@@ -2363,7 +3541,27 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 2. Кнопка «+» добавления ярлыка
+    // 2. Кнопка «+» добавления ярлыка (общий или тематический док)
+    const customDockAdd = target.closest<HTMLButtonElement>('[data-custom-dock-add]');
+    if (customDockAdd && customDockAdd.dataset.customDockAdd) {
+      const dockWidgetId = customDockAdd.dataset.customDockAdd;
+      controller.setPinnedOpen(true);
+      void pickCustomShortcutEntry()
+        .then((added) => {
+          if (added) {
+            void updateCustomDockItems(dockWidgetId, (items) =>
+              items.some((s) => s.path.toLowerCase() === added.path.toLowerCase())
+                ? items
+                : [...items, added],
+            );
+          }
+        })
+        .finally(() => {
+          controller.setPinnedOpen(false);
+        });
+      return;
+    }
+
     if (target.closest('#btn-add-shortcut')) {
       controller.setPinnedOpen(true);
       void pickAndAddShortcut()
@@ -2389,6 +3587,947 @@ async function bootstrap(): Promise<void> {
       if (tileId) {
         void handleActionTileClick(tileId);
       }
+      return;
+    }
+
+    // 3b. Действия виджетов на «Главной» и своих вкладках
+    if (target.closest('#btn-wg-open-settings')) {
+      void openSettingsWindow();
+      return;
+    }
+
+    const wgMediaBtn = target.closest<HTMLButtonElement>('[data-wg-media]');
+    if (wgMediaBtn && wgMediaBtn.dataset.wgMedia) {
+      const act = wgMediaBtn.dataset.wgMedia;
+      if (act === 'play') void mediaPlayPause();
+      else if (act === 'next') void mediaNext();
+      else if (act === 'prev') void mediaPrev();
+      else if (act === 'mute') void toggleMute();
+      return;
+    }
+
+    if (target.closest('[data-wg-weather-refresh]')) {
+      void refreshWeather();
+      return;
+    }
+
+    const wgGotoTab = target.closest<HTMLButtonElement>('[data-wg-goto-tab]');
+    if (wgGotoTab && wgGotoTab.dataset.wgGotoTab) {
+      controller.setActiveTab(wgGotoTab.dataset.wgGotoTab as TabId);
+      return;
+    }
+
+    const wgOpenNoteBtn = target.closest<HTMLButtonElement>('[data-wg-open-note]');
+    if (wgOpenNoteBtn && wgOpenNoteBtn.dataset.wgOpenNote) {
+      notesUi.activeNoteId = wgOpenNoteBtn.dataset.wgOpenNote;
+      controller.setActiveTab('notes');
+      return;
+    }
+
+    const wgAppendBtn = target.closest<HTMLButtonElement>('[data-wg-note-append-btn]');
+    if (wgAppendBtn && wgAppendBtn.dataset.wgNoteAppendBtn) {
+      const noteId = wgAppendBtn.dataset.wgNoteAppendBtn;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-note-append-input="${CSS.escape(noteId)}"]`,
+      );
+      const line = (inp?.value || '').trim();
+      const note = latestNotes.notes.find((n) => n.id === noteId);
+      if (line && note) {
+        const safeLine = line
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        note.content_html = `${note.content_html || ''}<div>${safeLine}</div>`;
+        note.plain_preview = extractPlainPreview(note.content_html);
+        note.updated_at = Math.floor(Date.now() / 1000);
+        saveNotesImmediately();
+        if (inp) inp.value = '';
+        if (isComposableTab(controller.getActiveTab())) {
+          renderTabContent(controller.getActiveTab());
+        }
+      }
+      return;
+    }
+
+    const wgTimerMin = target.closest<HTMLButtonElement>('[data-wg-timer-min]');
+    if (wgTimerMin && wgTimerMin.dataset.wgTimerMin) {
+      const mins = Number(wgTimerMin.dataset.wgTimerMin);
+      if (mins > 0) {
+        void addTimer(`Таймер ${mins} мин`, mins * 60, false);
+      }
+      return;
+    }
+
+    const wgTimerCustom = target.closest<HTMLButtonElement>('[data-wg-timer-custom]');
+    if (wgTimerCustom && wgTimerCustom.dataset.wgTimerCustom) {
+      const wid = wgTimerCustom.dataset.wgTimerCustom;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-timer-input="${CSS.escape(wid)}"]`,
+      );
+      const mins = Math.max(1, Math.min(360, Number(inp?.value || '15')));
+      void addTimer(`Таймер ${mins} мин`, mins * 60, false);
+      return;
+    }
+
+    const wgOpenPath = target.closest<HTMLButtonElement>('[data-wg-open-path]');
+    if (wgOpenPath && wgOpenPath.dataset.wgOpenPath) {
+      void openExternalTarget(wgOpenPath.dataset.wgOpenPath);
+      return;
+    }
+
+    // 3c. Виджеты этапа 2: To-Do, Привычки, До даты, Отдых глаз 20-20-20, Счётчики, Рулетка
+    const todoToggle = target.closest<HTMLButtonElement>('[data-wg-todo-toggle]');
+    if (todoToggle && todoToggle.dataset.wgTodoToggle) {
+      const [wid, itemId] = todoToggle.dataset.wgTodoToggle.split(':');
+      if (wid && itemId) {
+        mutateWidgetData(wid, (w) => {
+          const items = getTodosFromWidget(w).map((it) =>
+            it.id === itemId ? { ...it, done: !it.done } : it,
+          );
+          w.settings = { ...(w.settings || {}), items };
+        });
+      }
+      return;
+    }
+
+    const todoDel = target.closest<HTMLButtonElement>('[data-wg-todo-del]');
+    if (todoDel && todoDel.dataset.wgTodoDel) {
+      const [wid, itemId] = todoDel.dataset.wgTodoDel.split(':');
+      if (wid && itemId) {
+        mutateWidgetData(wid, (w) => {
+          const items = getTodosFromWidget(w).filter((it) => it.id !== itemId);
+          w.settings = { ...(w.settings || {}), items };
+        });
+      }
+      return;
+    }
+
+    const todoClear = target.closest<HTMLButtonElement>('[data-wg-todo-clear]');
+    if (todoClear && todoClear.dataset.wgTodoClear) {
+      const wid = todoClear.dataset.wgTodoClear;
+      mutateWidgetData(wid, (w) => {
+        const items = getTodosFromWidget(w).filter((it) => !it.done);
+        w.settings = { ...(w.settings || {}), items };
+      });
+      return;
+    }
+
+    const todoAdd = target.closest<HTMLButtonElement>('[data-wg-todo-add]');
+    if (todoAdd && todoAdd.dataset.wgTodoAdd) {
+      const wid = todoAdd.dataset.wgTodoAdd;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-todo-input="${CSS.escape(wid)}"]`,
+      );
+      const text = (inp?.value || '').trim();
+      if (text) {
+        const hadFocus = document.activeElement === inp;
+        mutateWidgetData(wid, (w) => {
+          const items = [
+            ...getTodosFromWidget(w),
+            {
+              id: `td-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+              text,
+              done: false,
+            },
+          ];
+          w.settings = { ...(w.settings || {}), items };
+        });
+        if (hadFocus) {
+          tabContent
+            .querySelector<HTMLInputElement>(`[data-wg-todo-input="${CSS.escape(wid)}"]`)
+            ?.focus();
+        }
+      }
+      return;
+    }
+
+    const habitToggle = target.closest<HTMLButtonElement>('[data-wg-habit-toggle]');
+    if (habitToggle && habitToggle.dataset.wgHabitToggle) {
+      const [wid, habitId] = habitToggle.dataset.wgHabitToggle.split(':');
+      if (wid && habitId) {
+        const today = getLocalTodayIso();
+        const yesterday = getLocalYesterdayIso();
+        mutateWidgetData(wid, (w) => {
+          const habits = getHabitsFromWidget(w).map((h) => {
+            if (h.id !== habitId) return h;
+            if (h.last_done === today) {
+              return {
+                ...h,
+                streak: Math.max(0, h.streak - 1),
+                last_done: h.streak > 1 ? yesterday : '',
+              };
+            }
+            return {
+              ...h,
+              streak: h.last_done === yesterday ? h.streak + 1 : 1,
+              last_done: today,
+            };
+          });
+          w.settings = { ...(w.settings || {}), habits };
+        });
+      }
+      return;
+    }
+
+    const habitDel = target.closest<HTMLButtonElement>('[data-wg-habit-del]');
+    if (habitDel && habitDel.dataset.wgHabitDel) {
+      const [wid, habitId] = habitDel.dataset.wgHabitDel.split(':');
+      if (wid && habitId) {
+        mutateWidgetData(wid, (w) => {
+          const habits = getHabitsFromWidget(w).filter((h) => h.id !== habitId);
+          w.settings = { ...(w.settings || {}), habits };
+        });
+      }
+      return;
+    }
+
+    const habitAdd = target.closest<HTMLButtonElement>('[data-wg-habit-add]');
+    if (habitAdd && habitAdd.dataset.wgHabitAdd) {
+      const wid = habitAdd.dataset.wgHabitAdd;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-habit-input="${CSS.escape(wid)}"]`,
+      );
+      const name = (inp?.value || '').trim();
+      if (name) {
+        const hadFocus = document.activeElement === inp;
+        mutateWidgetData(wid, (w) => {
+          const habits = [
+            ...getHabitsFromWidget(w),
+            {
+              id: `hb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+              name,
+              streak: 0,
+              last_done: '',
+            },
+          ];
+          w.settings = { ...(w.settings || {}), habits };
+        });
+        if (hadFocus) {
+          tabContent
+            .querySelector<HTMLInputElement>(`[data-wg-habit-input="${CSS.escape(wid)}"]`)
+            ?.focus();
+        }
+      }
+      return;
+    }
+
+    const cdEdit = target.closest<HTMLButtonElement>('[data-wg-cd-edit]');
+    if (cdEdit && cdEdit.dataset.wgCdEdit) {
+      const wid = cdEdit.dataset.wgCdEdit;
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        countdownEditingIds.add(wid);
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+        void setWindowFocusable(true).then(() => {
+          tabContent
+            .querySelector<HTMLInputElement>(`[data-wg-cd-label-input="${CSS.escape(wid)}"]`)
+            ?.focus();
+        });
+      }
+      return;
+    }
+
+    const cdCancel = target.closest<HTMLButtonElement>('[data-wg-cd-cancel]');
+    if (cdCancel && cdCancel.dataset.wgCdCancel) {
+      const wid = cdCancel.dataset.wgCdCancel;
+      countdownEditingIds.delete(wid);
+      void setWindowFocusable(false);
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+      }
+      return;
+    }
+
+    const cdSave = target.closest<HTMLButtonElement>('[data-wg-cd-save]');
+    if (cdSave && cdSave.dataset.wgCdSave) {
+      const wid = cdSave.dataset.wgCdSave;
+      const labelInp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-cd-label-input="${CSS.escape(wid)}"]`,
+      );
+      const dateInp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-cd-date-input="${CSS.escape(wid)}"]`,
+      );
+      const label = (labelInp?.value || '').trim();
+      const targetDate = (dateInp?.value || '').trim();
+      countdownEditingIds.delete(wid);
+      void setWindowFocusable(false);
+      mutateWidgetData(wid, (w) => {
+        w.settings = {
+          ...(w.settings || {}),
+          ...(label ? { label } : {}),
+          ...(targetDate ? { target_date: targetDate } : {}),
+        };
+      });
+      return;
+    }
+
+    const eyeToggle = target.closest<HTMLButtonElement>('[data-wg-eye-toggle]');
+    if (eyeToggle && eyeToggle.dataset.wgEyeToggle) {
+      const wid = eyeToggle.dataset.wgEyeToggle;
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        const st = getOrInitEyeBreak(found.widget);
+        st.running = !st.running;
+        syncEyeBreakTicker();
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+      }
+      return;
+    }
+
+    const eyeReset = target.closest<HTMLButtonElement>('[data-wg-eye-reset]');
+    if (eyeReset && eyeReset.dataset.wgEyeReset) {
+      const wid = eyeReset.dataset.wgEyeReset;
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        const st = getOrInitEyeBreak(found.widget);
+        st.running = false;
+        st.phase = 'work';
+        st.remainingSec = st.workMin * 60;
+        syncEyeBreakTicker();
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+      }
+      return;
+    }
+
+    const eyeMins = target.closest<HTMLButtonElement>('[data-wg-eye-mins]');
+    if (eyeMins && eyeMins.dataset.wgEyeMins) {
+      const [wid, rawMins] = eyeMins.dataset.wgEyeMins.split(':');
+      const mins = Number(rawMins);
+      const found = wid ? findWidgetInTabs(wid) : null;
+      if (found && mins > 0) {
+        const st = getOrInitEyeBreak(found.widget);
+        st.workMin = mins;
+        st.running = false;
+        st.phase = 'work';
+        st.remainingSec = mins * 60;
+        syncEyeBreakTicker();
+        mutateWidgetData(wid, (w) => {
+          w.settings = { ...(w.settings || {}), work_min: mins };
+        });
+      }
+      return;
+    }
+
+    const tallyStep = target.closest<HTMLButtonElement>('[data-wg-tally-step]');
+    if (tallyStep && tallyStep.dataset.wgTallyStep) {
+      const [wid, cid, rawDelta] = tallyStep.dataset.wgTallyStep.split(':');
+      const delta = Number(rawDelta || '0');
+      if (wid && cid && delta !== 0) {
+        mutateWidgetData(wid, (w) => {
+          const counters = getTalliesFromWidget(w).map((c) =>
+            c.id === cid ? { ...c, value: Math.max(0, c.value + delta) } : c,
+          );
+          w.settings = { ...(w.settings || {}), counters };
+        });
+      }
+      return;
+    }
+
+    const tallyReset = target.closest<HTMLButtonElement>('[data-wg-tally-reset]');
+    if (tallyReset && tallyReset.dataset.wgTallyReset) {
+      const [wid, cid] = tallyReset.dataset.wgTallyReset.split(':');
+      if (wid && cid) {
+        mutateWidgetData(wid, (w) => {
+          const counters = getTalliesFromWidget(w).map((c) =>
+            c.id === cid ? { ...c, value: 0 } : c,
+          );
+          w.settings = { ...(w.settings || {}), counters };
+        });
+      }
+      return;
+    }
+
+    const tallyDel = target.closest<HTMLButtonElement>('[data-wg-tally-del]');
+    if (tallyDel && tallyDel.dataset.wgTallyDel) {
+      const [wid, cid] = tallyDel.dataset.wgTallyDel.split(':');
+      if (wid && cid) {
+        mutateWidgetData(wid, (w) => {
+          const counters = getTalliesFromWidget(w).filter((c) => c.id !== cid);
+          w.settings = { ...(w.settings || {}), counters };
+        });
+      }
+      return;
+    }
+
+    const tallyAdd = target.closest<HTMLButtonElement>('[data-wg-tally-add]');
+    if (tallyAdd && tallyAdd.dataset.wgTallyAdd) {
+      const wid = tallyAdd.dataset.wgTallyAdd;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-tally-input="${CSS.escape(wid)}"]`,
+      );
+      const name = (inp?.value || '').trim();
+      if (name) {
+        const hadFocus = document.activeElement === inp;
+        mutateWidgetData(wid, (w) => {
+          const counters = [
+            ...getTalliesFromWidget(w),
+            {
+              id: `tl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+              name,
+              value: 0,
+            },
+          ];
+          w.settings = { ...(w.settings || {}), counters };
+        });
+        if (hadFocus) {
+          tabContent
+            .querySelector<HTMLInputElement>(`[data-wg-tally-input="${CSS.escape(wid)}"]`)
+            ?.focus();
+        }
+      }
+      return;
+    }
+
+    const randCoin = target.closest<HTMLButtonElement>('[data-wg-rand-coin]');
+    if (randCoin && randCoin.dataset.wgRandCoin) {
+      const wid = randCoin.dataset.wgRandCoin;
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        randomResults.set(wid, {
+          kindLabel: 'Монетка',
+          result: Math.random() < 0.5 ? 'Орёл' : 'Решка',
+        });
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+      }
+      return;
+    }
+
+    const randDice = target.closest<HTMLButtonElement>('[data-wg-rand-dice]');
+    if (randDice && randDice.dataset.wgRandDice) {
+      const [wid, rawSides] = randDice.dataset.wgRandDice.split(':');
+      const sides = Math.max(2, Number(rawSides || '6'));
+      const found = wid ? findWidgetInTabs(wid) : null;
+      if (found) {
+        randomResults.set(wid, {
+          kindLabel: `d${sides}`,
+          result: String(1 + Math.floor(Math.random() * sides)),
+        });
+        patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+      }
+      return;
+    }
+
+    const randList = target.closest<HTMLButtonElement>('[data-wg-rand-list]');
+    if (randList && randList.dataset.wgRandList) {
+      const wid = randList.dataset.wgRandList;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-rand-options="${CSS.escape(wid)}"]`,
+      );
+      const found = findWidgetInTabs(wid);
+      if (found) {
+        const raw =
+          inp?.value ??
+          (typeof found.widget.settings?.options === 'string' ? found.widget.settings.options : '');
+        const items = raw
+          .split(/[,;\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (items.length > 0) {
+          const picked = items[Math.floor(Math.random() * items.length)];
+          randomResults.set(wid, { kindLabel: 'Выбор', result: picked });
+          if (inp && inp.value !== found.widget.settings?.options) {
+            mutateWidgetData(wid, (w) => {
+              w.settings = { ...(w.settings || {}), options: raw };
+            });
+          } else {
+            patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
+          }
+        }
+      }
+      return;
+    }
+
+    // 3d. Системные виджеты этапа 3 (процессы, питание, очистка, аудиовыходы, GPU, порты)
+    const procSortBtn = target.closest<HTMLButtonElement>('[data-wg-proc-sort]');
+    if (procSortBtn && procSortBtn.dataset.wgProcSort) {
+      systemWidgets.procSortBy = procSortBtn.dataset.wgProcSort === 'ram' ? 'ram' : 'cpu';
+      patchWidgetsByKind('top_processes');
+      void widgetsGetTopProcesses(systemWidgets.procSortBy)
+        .then((list) => {
+          systemWidgets.processes = list;
+          patchWidgetsByKind('top_processes');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (target.closest('[data-wg-proc-refresh]')) {
+      void widgetsGetTopProcesses(systemWidgets.procSortBy)
+        .then((list) => {
+          systemWidgets.processes = list;
+          patchWidgetsByKind('top_processes');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const killBtn = target.closest<HTMLButtonElement>('[data-wg-kill-pid]');
+    if (killBtn && killBtn.dataset.wgKillPid) {
+      const pid = Number(killBtn.dataset.wgKillPid);
+      if (pid > 0) {
+        if (systemWidgets.confirmKillPid !== pid) {
+          systemWidgets.confirmKillPid = pid;
+          if (confirmKillTimer !== null) window.clearTimeout(confirmKillTimer);
+          confirmKillTimer = window.setTimeout(() => {
+            confirmKillTimer = null;
+            systemWidgets.confirmKillPid = null;
+            patchWidgetsByKind('top_processes');
+            patchWidgetsByKind('local_ports');
+          }, 3000);
+          patchWidgetsByKind('top_processes');
+          patchWidgetsByKind('local_ports');
+        } else {
+          if (confirmKillTimer !== null) {
+            window.clearTimeout(confirmKillTimer);
+            confirmKillTimer = null;
+          }
+          systemWidgets.confirmKillPid = null;
+          void widgetsKillProcess(pid)
+            .then(async () => {
+              controller.showNotification({
+                title: 'Процесс завершён',
+                subtitle: `PID ${pid}`,
+                durationMs: 1800,
+              });
+              const [procs, ports] = await Promise.all([
+                activeTabHasKind(['top_processes'])
+                  ? widgetsGetTopProcesses(systemWidgets.procSortBy).catch(() => systemWidgets.processes)
+                  : Promise.resolve(systemWidgets.processes),
+                activeTabHasKind(['local_ports'])
+                  ? widgetsGetLocalPorts().catch(() => systemWidgets.localPorts)
+                  : Promise.resolve(systemWidgets.localPorts),
+              ]);
+              systemWidgets.processes = procs;
+              systemWidgets.localPorts = ports;
+              patchWidgetsByKind('top_processes');
+              patchWidgetsByKind('local_ports');
+            })
+            .catch((err) => {
+              controller.showNotification({
+                title: 'Не удалось завершить процесс',
+                subtitle: String(err),
+                durationMs: 2600,
+              });
+              patchWidgetsByKind('top_processes');
+              patchWidgetsByKind('local_ports');
+            });
+        }
+      }
+      return;
+    }
+
+    const powerModeBtn = target.closest<HTMLButtonElement>('[data-wg-power-mode]');
+    if (powerModeBtn && powerModeBtn.dataset.wgPowerMode) {
+      const mode = powerModeBtn.dataset.wgPowerMode;
+      systemWidgets.powerSelectedMode =
+        mode === 'shutdown' || mode === 'reboot' ? mode : 'sleep';
+      patchWidgetsByKind('power_timer');
+      return;
+    }
+
+    const powerPresetBtn = target.closest<HTMLButtonElement>('[data-wg-power-preset]');
+    if (powerPresetBtn && powerPresetBtn.dataset.wgPowerPreset) {
+      const [, rawMins] = powerPresetBtn.dataset.wgPowerPreset.split(':');
+      const mins = Math.max(1, Number(rawMins || '30'));
+      void widgetsStartPowerTimer(systemWidgets.powerSelectedMode, mins)
+        .then((st) => {
+          systemWidgets.powerStatus = st;
+          syncSystemWidgetsTicker();
+          patchWidgetsByKind('power_timer');
+        })
+        .catch((err) => {
+          controller.showNotification({
+            title: 'Ошибка таймера ПК',
+            subtitle: String(err),
+            durationMs: 2400,
+          });
+        });
+      return;
+    }
+
+    const powerStartBtn = target.closest<HTMLButtonElement>('[data-wg-power-start]');
+    if (powerStartBtn && powerStartBtn.dataset.wgPowerStart) {
+      const wid = powerStartBtn.dataset.wgPowerStart;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-power-mins="${CSS.escape(wid)}"]`,
+      );
+      const mins = Math.max(1, Math.min(720, Math.round(Number(inp?.value || systemWidgets.powerCustomMins || '30'))));
+      systemWidgets.powerCustomMins = String(mins);
+      void setWindowFocusable(false);
+      void widgetsStartPowerTimer(systemWidgets.powerSelectedMode, mins)
+        .then((st) => {
+          systemWidgets.powerStatus = st;
+          syncSystemWidgetsTicker();
+          patchWidgetsByKind('power_timer');
+        })
+        .catch((err) => {
+          controller.showNotification({
+            title: 'Ошибка таймера ПК',
+            subtitle: String(err),
+            durationMs: 2400,
+          });
+        });
+      return;
+    }
+
+    if (target.closest('[data-wg-power-cancel]')) {
+      void widgetsCancelPowerTimer()
+        .then((st) => {
+          systemWidgets.powerStatus = st;
+          syncSystemWidgetsTicker();
+          patchWidgetsByKind('power_timer');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (target.closest('[data-wg-cleanup-refresh]')) {
+      systemWidgets.cleanupBusy = 'scan';
+      patchWidgetsByKind('cleanup_tool');
+      void widgetsGetCleanupStats()
+        .then((stats) => {
+          systemWidgets.cleanupStats = stats;
+        })
+        .finally(() => {
+          systemWidgets.cleanupBusy = null;
+          patchWidgetsByKind('cleanup_tool');
+        });
+      return;
+    }
+
+    if (target.closest('[data-wg-empty-bin]')) {
+      systemWidgets.cleanupBusy = 'bin';
+      patchWidgetsByKind('cleanup_tool');
+      void widgetsEmptyRecycleBin()
+        .then((stats) => {
+          systemWidgets.cleanupStats = stats;
+          controller.showNotification({
+            title: 'Корзина очищена',
+            subtitle: 'Все удалённые файлы окончательно стёрты',
+            durationMs: 2000,
+          });
+        })
+        .catch((err) => {
+          controller.showNotification({
+            title: 'Не удалось очистить корзину',
+            subtitle: String(err),
+            durationMs: 2600,
+          });
+        })
+        .finally(() => {
+          systemWidgets.cleanupBusy = null;
+          patchWidgetsByKind('cleanup_tool');
+        });
+      return;
+    }
+
+    if (target.closest('[data-wg-clean-temp]')) {
+      systemWidgets.cleanupBusy = 'temp';
+      patchWidgetsByKind('cleanup_tool');
+      void widgetsCleanTempFiles()
+        .then(([res, stats]) => {
+          systemWidgets.cleanupStats = stats;
+          controller.showNotification({
+            title: 'Temp очищен',
+            subtitle: `Освобождено ${formatBytesCompact(res.freed_bytes)}${res.skipped_count > 0 ? ` (занято: ${res.skipped_count})` : ''}`,
+            durationMs: 2400,
+          });
+        })
+        .catch((err) => {
+          controller.showNotification({
+            title: 'Ошибка очистки Temp',
+            subtitle: String(err),
+            durationMs: 2600,
+          });
+        })
+        .finally(() => {
+          systemWidgets.cleanupBusy = null;
+          patchWidgetsByKind('cleanup_tool');
+        });
+      return;
+    }
+
+    if (target.closest('[data-wg-audio-refresh]')) {
+      void widgetsListAudioOutputs()
+        .then((devs) => {
+          systemWidgets.audioOutputs = devs;
+          patchWidgetsByKind('audio_outputs');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const audioSetBtn = target.closest<HTMLButtonElement>('[data-wg-audio-set]');
+    if (audioSetBtn && audioSetBtn.dataset.wgAudioSet) {
+      const devId = audioSetBtn.dataset.wgAudioSet;
+      void widgetsSetAudioOutput(devId)
+        .then(async (devs) => {
+          systemWidgets.audioOutputs = devs;
+          patchWidgetsByKind('audio_outputs');
+          const active = devs.find((d) => d.is_default);
+          if (active) {
+            controller.showNotification({
+              title: 'Аудиовыход переключён',
+              subtitle: active.name,
+              durationMs: 1800,
+            });
+          }
+          latestVolume = await getVolume().catch(() => latestVolume);
+          updateVolumeDom(latestVolume);
+          updateControlMasterVolumeDom(latestVolume);
+          if (activeTabHasKind(['volume_mixer'])) {
+            void loadControlSnapshot(false);
+          }
+        })
+        .catch((err) => {
+          controller.showNotification({
+            title: 'Не удалось переключить аудио',
+            subtitle: String(err),
+            durationMs: 2500,
+          });
+        });
+      return;
+    }
+
+    if (target.closest('[data-wg-gpu-refresh]')) {
+      void widgetsGetGpuStatus()
+        .then((gpu) => {
+          systemWidgets.gpuStatus = gpu;
+          patchWidgetsByKind('gpu_status');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (target.closest('[data-wg-ports-refresh]')) {
+      void widgetsGetLocalPorts()
+        .then((ports) => {
+          systemWidgets.localPorts = ports;
+          patchWidgetsByKind('local_ports');
+        })
+        .catch(() => {});
+      return;
+    }
+
+    // 3e. Виджеты этапа 4 (валюта/крипта, генератор, макросы, эмбиент, закладки, Steam)
+    if (target.closest('[data-wg-fx-refresh]')) {
+      void refreshCurrencyData(true);
+      return;
+    }
+
+    const genModeBtn = target.closest<HTMLButtonElement>('[data-wg-gen-mode]');
+    if (genModeBtn && genModeBtn.dataset.wgGenMode) {
+      const m = genModeBtn.dataset.wgGenMode as 'pass' | 'uuid' | 'hex';
+      extraWidgets.genMode = m;
+      extraWidgets.genValue = generateRandomSecret(
+        extraWidgets.genMode,
+        extraWidgets.genLength,
+        extraWidgets.genIncludeSymbols,
+      );
+      patchWidgetsByKind('pass_uuid_gen');
+      return;
+    }
+
+    const genLenBtn = target.closest<HTMLButtonElement>('[data-wg-gen-len]');
+    if (genLenBtn && genLenBtn.dataset.wgGenLen) {
+      extraWidgets.genLength = Number(genLenBtn.dataset.wgGenLen || '16');
+      extraWidgets.genValue = generateRandomSecret(
+        extraWidgets.genMode,
+        extraWidgets.genLength,
+        extraWidgets.genIncludeSymbols,
+      );
+      patchWidgetsByKind('pass_uuid_gen');
+      return;
+    }
+
+    if (target.closest('[data-wg-gen-sym]')) {
+      extraWidgets.genIncludeSymbols = !extraWidgets.genIncludeSymbols;
+      extraWidgets.genValue = generateRandomSecret(
+        extraWidgets.genMode,
+        extraWidgets.genLength,
+        extraWidgets.genIncludeSymbols,
+      );
+      patchWidgetsByKind('pass_uuid_gen');
+      return;
+    }
+
+    if (target.closest('[data-wg-gen-next]')) {
+      extraWidgets.genValue = generateRandomSecret(
+        extraWidgets.genMode,
+        extraWidgets.genLength,
+        extraWidgets.genIncludeSymbols,
+      );
+      patchWidgetsByKind('pass_uuid_gen');
+      return;
+    }
+
+    if (target.closest('[data-wg-gen-copy]')) {
+      void copyTextToClipboard(extraWidgets.genValue)
+        .then(() => {
+          controller.showNotification({
+            title: 'Скопировано в буфер',
+            subtitle:
+              extraWidgets.genMode === 'uuid'
+                ? 'UUID v4 скопирован'
+                : 'Секрет скопирован',
+            durationMs: 1400,
+          });
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const macroRunBtn = target.closest<HTMLButtonElement>('[data-wg-macro-run]');
+    if (macroRunBtn && macroRunBtn.dataset.wgMacroRun) {
+      const [wid, mid] = macroRunBtn.dataset.wgMacroRun.split(':');
+      const found = wid ? findWidgetInTabs(wid) : null;
+      const macro = found ? getMacrosFromWidget(found.widget).find((m) => m.id === mid) : null;
+      if (macro && extraWidgets.macroBusyId === null) {
+        extraWidgets.macroBusyId = macro.id;
+        patchWidgetsByKind('shell_macros');
+        void widgetsRunMacro(macro.command, macro.shell === 'cmd' ? 'cmd' : 'powershell')
+          .then((res) => {
+            controller.showNotification({
+              title: res.ok ? `Макрос «${macro.name}»` : `Ошибка «${macro.name}»`,
+              subtitle: res.output,
+              durationMs: 2600,
+            });
+          })
+          .catch((err) => {
+            controller.showNotification({
+              title: 'Ошибка выполнения макроса',
+              subtitle: String(err),
+              durationMs: 2600,
+            });
+          })
+          .finally(() => {
+            extraWidgets.macroBusyId = null;
+            patchWidgetsByKind('shell_macros');
+          });
+      }
+      return;
+    }
+
+    const macroDelBtn = target.closest<HTMLButtonElement>('[data-wg-macro-del]');
+    if (macroDelBtn && macroDelBtn.dataset.wgMacroDel) {
+      const [wid, mid] = macroDelBtn.dataset.wgMacroDel.split(':');
+      if (wid && mid) {
+        mutateWidgetData(wid, (w) => {
+          const macros = getMacrosFromWidget(w).filter((m) => m.id !== mid);
+          w.settings = { ...(w.settings || {}), macros };
+        });
+      }
+      return;
+    }
+
+    const macroAddBtn = target.closest<HTMLButtonElement>('[data-wg-macro-add]');
+    if (macroAddBtn && macroAddBtn.dataset.wgMacroAdd) {
+      const wid = macroAddBtn.dataset.wgMacroAdd;
+      const nameInp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-macro-name="${CSS.escape(wid)}"]`,
+      );
+      const cmdInp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-macro-cmd="${CSS.escape(wid)}"]`,
+      );
+      const cmd = (cmdInp?.value || '').trim();
+      const rawName = (nameInp?.value || '').trim();
+      if (cmd) {
+        const title = rawName || (cmd.length > 20 ? `${cmd.slice(0, 19)}…` : cmd);
+        mutateWidgetData(wid, (w) => {
+          const macros = [
+            ...getMacrosFromWidget(w),
+            {
+              id: `mc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+              name: title,
+              command: cmd,
+              shell: 'powershell' as const,
+            },
+          ];
+          w.settings = { ...(w.settings || {}), macros };
+        });
+      }
+      return;
+    }
+
+    const ambToggleBtn = target.closest<HTMLButtonElement>('[data-wg-ambient-toggle]');
+    if (ambToggleBtn && ambToggleBtn.dataset.wgAmbientToggle) {
+      const id = ambToggleBtn.dataset.wgAmbientToggle as AmbientTrackId;
+      if (extraWidgets.ambientTracks.has(id)) {
+        extraWidgets.ambientTracks.delete(id);
+      } else {
+        extraWidgets.ambientTracks.add(id);
+      }
+      ambientEngine.sync(extraWidgets.ambientTracks, extraWidgets.ambientVolume);
+      patchWidgetsByKind('ambient_noise');
+      return;
+    }
+
+    if (target.closest('[data-wg-ambient-stop]')) {
+      extraWidgets.ambientTracks.clear();
+      ambientEngine.sync(extraWidgets.ambientTracks, extraWidgets.ambientVolume);
+      patchWidgetsByKind('ambient_noise');
+      return;
+    }
+
+    const bmDelBtn = target.closest<HTMLButtonElement>('[data-wg-bm-del]');
+    if (bmDelBtn && bmDelBtn.dataset.wgBmDel) {
+      const [wid, bid] = bmDelBtn.dataset.wgBmDel.split(':');
+      if (wid && bid) {
+        mutateWidgetData(wid, (w) => {
+          const bookmarks = getBookmarksFromWidget(w).filter((b) => b.id !== bid);
+          w.settings = { ...(w.settings || {}), bookmarks };
+        });
+      }
+      return;
+    }
+
+    const bmAddBtn = target.closest<HTMLButtonElement>('[data-wg-bm-add]');
+    if (bmAddBtn && bmAddBtn.dataset.wgBmAdd) {
+      const wid = bmAddBtn.dataset.wgBmAdd;
+      const inp = tabContent.querySelector<HTMLInputElement>(
+        `[data-wg-bm-url="${CSS.escape(wid)}"]`,
+      );
+      const raw = (inp?.value || '').trim();
+      if (raw) {
+        let customTitle = '';
+        let rawUrl = raw;
+        const colonIdx = raw.indexOf(':');
+        if (colonIdx > 0 && !raw.startsWith('http://') && !raw.startsWith('https://')) {
+          customTitle = raw.slice(0, colonIdx).trim();
+          rawUrl = raw.slice(colonIdx + 1).trim();
+        }
+        if (rawUrl) {
+          const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+          let fallbackTitle = rawUrl;
+          try {
+            fallbackTitle = new URL(normalizedUrl).hostname.replace(/^www\./, '');
+          } catch {
+            // оставляем как есть
+          }
+          mutateWidgetData(wid, (w) => {
+            const bookmarks = [
+              ...getBookmarksFromWidget(w),
+              {
+                id: `bm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+                title: customTitle || fallbackTitle,
+                url: normalizedUrl,
+              },
+            ];
+            w.settings = { ...(w.settings || {}), bookmarks };
+          });
+        }
+      }
+      return;
+    }
+
+    if (target.closest('[data-wg-steam-refresh]')) {
+      void widgetsGetSteamHub()
+        .then((hub) => {
+          extraWidgets.steamHub = hub;
+          patchWidgetsByKind('steam_hub');
+        })
+        .catch(() => {});
       return;
     }
 
@@ -2421,8 +4560,9 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Ввод текста в поиске города, поиске по буферу, редакторе текста, заметках и ползунке громкости
+  // Ввод текста в поиске города, поиске по буферу, редакторе текста, заметках и полях виджетов
   const isFocusableTabField = (el: HTMLElement): boolean =>
+    el.classList.contains('widget-focus-input') ||
     el.id === 'clipboard-search' ||
     el.id === 'text-tools-editor' ||
     el.id === 'note-title-input' ||
@@ -2430,7 +4570,8 @@ async function bootstrap(): Promise<void> {
     el.id === 'note-folder-input' ||
     el.id === 'note-timer-mins' ||
     el.id === 'note-remind-time-input' ||
-    el.id === 'phone-text-input';
+    el.id === 'phone-text-input' ||
+    el.id === 'chat-gemini-input';
 
   tabContent.addEventListener('focusin', (event) => {
     const el = event.target as HTMLElement;
@@ -2454,9 +4595,89 @@ async function bootstrap(): Promise<void> {
   tabContent.addEventListener('keydown', (event) => {
     const el = event.target as HTMLElement;
 
+    const noteAppendId = el.dataset.wgNoteAppendInput;
+    if (noteAppendId && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-note-append-btn="${CSS.escape(noteAppendId)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgTodoInput && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-todo-add="${CSS.escape(el.dataset.wgTodoInput)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgHabitInput && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-habit-add="${CSS.escape(el.dataset.wgHabitInput)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgTallyInput && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-tally-add="${CSS.escape(el.dataset.wgTallyInput)}"]`)
+        ?.click();
+      return;
+    }
+
+    if ((el.dataset.wgCdLabelInput || el.dataset.wgCdDateInput) && event.key === 'Enter') {
+      event.preventDefault();
+      const wid = el.dataset.wgCdLabelInput || el.dataset.wgCdDateInput || '';
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-cd-save="${CSS.escape(wid)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgRandOptions && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-rand-list="${CSS.escape(el.dataset.wgRandOptions)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgPowerMins && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-power-start="${CSS.escape(el.dataset.wgPowerMins)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgMacroCmd && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-macro-add="${CSS.escape(el.dataset.wgMacroCmd)}"]`)
+        ?.click();
+      return;
+    }
+
+    if (el.dataset.wgBmUrl && event.key === 'Enter') {
+      event.preventDefault();
+      tabContent
+        .querySelector<HTMLButtonElement>(`[data-wg-bm-add="${CSS.escape(el.dataset.wgBmUrl)}"]`)
+        ?.click();
+      return;
+    }
+
     if (el.id === 'phone-text-input' && event.key === 'Enter') {
       event.preventDefault();
       document.getElementById('btn-phone-send-text')?.click();
+      return;
+    }
+
+    if (el.id === 'chat-gemini-input' && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      document.getElementById('btn-chat-gemini-send')?.click();
       return;
     }
 
@@ -2495,11 +4716,84 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  tabContent.addEventListener('paste', (event) => {
+    const el = event.target as HTMLElement;
+    if (el.id !== 'chat-gemini-input' || chatUi.geminiStreaming) return;
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (it.kind === 'file' && it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length === 0) return;
+
+    event.preventDefault();
+    void Promise.all(
+      imageFiles.slice(0, 4).map(
+        (file) =>
+          new Promise<GeminiImageAttachment | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const res = typeof reader.result === 'string' ? reader.result : '';
+              const match = res.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+              if (match) {
+                resolve({
+                  mime_type: match[1],
+                  data_base64: match[2],
+                  name: file.name || 'clipboard.png',
+                });
+              } else {
+                resolve(null);
+              }
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    ).then((loaded) => {
+      const valid = loaded.filter((x): x is GeminiImageAttachment => x !== null);
+      if (valid.length === 0) return;
+      chatUi.geminiPendingImages = [...chatUi.geminiPendingImages, ...valid].slice(0, 4);
+      refreshChatTabSlot();
+      const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+      inp?.focus();
+      setChatFeedback('success', `Фото прикреплено (${chatUi.geminiPendingImages.length})`);
+    });
+  });
+
   tabContent.addEventListener('input', (event) => {
     const el = event.target as HTMLElement;
 
     if (el.id === 'phone-text-input') {
       phoneUi.draftText = (el as HTMLInputElement).value;
+      return;
+    }
+
+    if (el.id === 'chat-gemini-input') {
+      chatUi.geminiDraft = (el as HTMLTextAreaElement).value;
+      return;
+    }
+
+    if (el.dataset.wgPowerMins) {
+      systemWidgets.powerCustomMins = (el as HTMLInputElement).value;
+      return;
+    }
+
+    const ambSlider = el.closest<HTMLInputElement>('[data-wg-ambient-vol]');
+    if (ambSlider) {
+      const val = Math.max(0, Math.min(100, Number(ambSlider.value)));
+      extraWidgets.ambientVolume = val;
+      ambSlider.style.setProperty('--pct', `${val}%`);
+      tabContent.querySelectorAll<HTMLElement>('[data-wg-ambient-pct]').forEach((h) => {
+        h.textContent = `${val}%`;
+      });
+      if (extraWidgets.ambientTracks.size > 0) {
+        ambientEngine.sync(extraWidgets.ambientTracks, val);
+      }
       return;
     }
 
@@ -2616,6 +4910,9 @@ async function bootstrap(): Promise<void> {
       ctrlMasterSlider.style.setProperty('--pct', `${level}%`);
       const pctEl = document.getElementById('ctrl-master-pct');
       if (pctEl) pctEl.textContent = `${level}%`;
+      tabContent.querySelectorAll<HTMLElement>('[data-wg-master-pct]').forEach((h) => {
+        h.textContent = `${level}%`;
+      });
       void setVolume(level);
       return;
     }
@@ -2710,6 +5007,20 @@ async function bootstrap(): Promise<void> {
       void setAppSessionVolume(key, val).catch((err) =>
         console.error('App volume commit error:', err),
       );
+      return;
+    }
+
+    const randOptionsInp = el.closest<HTMLInputElement>('[data-wg-rand-options]');
+    if (randOptionsInp && randOptionsInp.dataset.wgRandOptions) {
+      const wid = randOptionsInp.dataset.wgRandOptions;
+      const nextOpts = randOptionsInp.value.trim();
+      mutateWidgetData(
+        wid,
+        (w) => {
+          w.settings = { ...(w.settings || {}), options: nextOpts };
+        },
+        { patchDom: false },
+      );
     }
   });
 
@@ -2726,9 +5037,14 @@ async function bootstrap(): Promise<void> {
   window.setInterval(updateClock, 15_000);
 
   // Первичная отрисовка
+  const initialVisibleTabs = getVisibleTabs(config.tabs);
+  if (!initialVisibleTabs.some((t) => t.id === controller.getActiveTab())) {
+    controller.setActiveTab(initialVisibleTabs[0].id);
+  }
   refreshIdlePill();
   renderTabsHeader(controller.getActiveTab());
   renderTabContent(controller.getActiveTab());
+  syncPillCurrencyScheduler();
 
   if (latestMedia.active) {
     renderCompactPlayer(compactSlot, latestMedia, currentPalette);
@@ -2750,20 +5066,46 @@ async function bootstrap(): Promise<void> {
     controller.updateConfig(updatedCfg);
 
     if (
+      updatedCfg.chat.active_provider_id !== GEMINI_API_PROVIDER_ID &&
+      chatUi.activeProviderId !== GEMINI_API_PROVIDER_ID &&
       !updatedCfg.chat.providers.some((p) => p.id === chatUi.activeProviderId) &&
       updatedCfg.chat.providers.length > 0
     ) {
       chatUi.activeProviderId = updatedCfg.chat.providers[0].id;
     }
 
+    const visTabs = getVisibleTabs(updatedCfg.tabs);
+    if (!visTabs.some((t) => t.id === controller.getActiveTab()) && controller.getActiveTab() !== 'agents') {
+      controller.setActiveTab(visTabs[0].id);
+    }
+    if (!visTabs.some((t) => t.id === 'chat')) {
+      void hideChatWebviews();
+    }
+    renderTabsHeader(controller.getActiveTab());
+
     latestStats = await getSystemStats();
     syncPillLyricsTicker();
+    syncPillCurrencyScheduler();
     refreshIdlePill();
-    if (controller.getState() === 'expanded') {
+    {
       const active = controller.getActiveTab();
-      if (active === 'clipboard') refreshClipboardTabSlot();
-      else if (active === 'weather') refreshWeatherTabSlot();
-      else if (active === 'chat') refreshChatTabSlot();
+      const nextSig = JSON.stringify(updatedCfg.tabs || {});
+      const tabsChanged = nextSig !== lastTabsLayoutSig;
+      lastTabsLayoutSig = nextSig;
+
+      if (isComposableTab(active) && tabsChanged) {
+        renderTabContent(active);
+        if (
+          controller.getState() === 'expanded' &&
+          activeTabHasKind(['pc_monitor', 'volume_mixer'])
+        ) {
+          void loadControlSnapshot(false);
+        }
+      } else if (controller.getState() === 'expanded') {
+        if (active === 'clipboard') refreshClipboardTabSlot();
+        else if (active === 'weather') refreshWeatherTabSlot();
+        else if (active === 'chat') refreshChatTabSlot();
+      }
     }
   });
 
@@ -2784,6 +5126,8 @@ async function bootstrap(): Promise<void> {
       if (!typingInNotes) {
         refreshNotesTabSlot();
       }
+    } else if (isComposableTab(controller.getActiveTab()) && activeTabHasKind(['quick_timers'])) {
+      patchQuickTimersWidgets(tabContent, timers);
     }
   });
 
@@ -2821,11 +5165,55 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  await listenGeminiChunk((payload) => {
+    if (payload.request_id !== chatUi.geminiRequestId) return;
+    if (payload.delta) {
+      const last = chatUi.geminiMessages[chatUi.geminiMessages.length - 1];
+      if (last && last.role === 'model') {
+        last.text += payload.delta;
+      } else {
+        chatUi.geminiMessages.push({ role: 'model', text: payload.delta });
+      }
+      const box = document.getElementById('chat-gemini-messages');
+      if (box) {
+        box.innerHTML = renderGeminiMessagesHtml(chatUi);
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+    if (payload.done) {
+      chatUi.geminiStreaming = false;
+      chatUi.geminiRequestId = null;
+      if (payload.error) {
+        chatUi.geminiError = payload.error;
+        const last = chatUi.geminiMessages[chatUi.geminiMessages.length - 1];
+        if (last && last.role === 'model' && !last.text) {
+          chatUi.geminiMessages = chatUi.geminiMessages.slice(0, -1);
+        }
+      }
+      if (controller.getActiveTab() === 'chat' && chatUi.activeProviderId === GEMINI_API_PROVIDER_ID) {
+        const area = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
+        const hadFocus = area !== null && document.activeElement === area;
+        refreshChatTabSlot();
+        const box = document.getElementById('chat-gemini-messages');
+        if (box) box.scrollTop = box.scrollHeight;
+        if (hadFocus) {
+          (document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null)?.focus();
+        }
+      }
+    }
+  });
+
   await listenWeatherUpdate((weather) => {
     latestWeather = weather;
     refreshIdlePill();
     if (controller.getState() === 'expanded' && controller.getActiveTab() === 'weather') {
       refreshWeatherTabSlot(true);
+    } else if (isComposableTab(controller.getActiveTab()) && activeTabHasKind(['weather_mini'])) {
+      patchWeatherMiniWidgets(
+        tabContent,
+        latestWeather,
+        getVisibleTabs(config.tabs).some((t) => t.id === 'weather'),
+      );
     }
   });
 
@@ -2862,11 +5250,40 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  // При появлении или смене приложения с активным микрофоном показывает его имя в пилюле на 1.5 сек
+  const updateMicAppBadge = (payload: PillIndicatorsPayload): void => {
+    const nextKey =
+      config.pill.show_privacy && payload.privacy.mic_active
+        ? payload.privacy.mic_apps.join(', ') || 'Микрофон'
+        : '';
+    if (!nextKey) {
+      prevMicAppsKey = '';
+      micAppLabel = null;
+      if (micAppTimer !== null) {
+        window.clearTimeout(micAppTimer);
+        micAppTimer = null;
+      }
+      return;
+    }
+    if (nextKey !== prevMicAppsKey) {
+      prevMicAppsKey = nextKey;
+      micAppLabel = nextKey;
+      if (micAppTimer !== null) window.clearTimeout(micAppTimer);
+      micAppTimer = window.setTimeout(() => {
+        micAppTimer = null;
+        micAppLabel = null;
+        refreshIdlePill();
+      }, 1500);
+    }
+  };
+
   latestIndicators = await getPillIndicators().catch(() => EMPTY_INDICATORS);
+  updateMicAppBadge(latestIndicators);
   refreshIdlePill();
 
   await listenIndicatorsUpdate((payload) => {
     latestIndicators = payload;
+    updateMicAppBadge(payload);
     refreshIdlePill();
   });
 
@@ -3025,8 +5442,13 @@ async function bootstrap(): Promise<void> {
 
   await listenVolume((volume) => {
     latestVolume = volume;
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'home') {
+    if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
       updateVolumeDom(volume);
+      updateControlMasterVolumeDom(volume);
+      const pct = volume.muted ? 0 : volume.level;
+      tabContent.querySelectorAll<HTMLElement>('[data-wg-master-pct]').forEach((h) => {
+        h.textContent = `${pct}%`;
+      });
     } else if (controller.getState() === 'expanded' && controller.getActiveTab() === 'control') {
       updateControlMasterVolumeDom(volume);
     }
@@ -3034,7 +5456,7 @@ async function bootstrap(): Promise<void> {
 
   await listenShortcutsUpdated((shortcuts) => {
     latestShortcuts = shortcuts;
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'home') {
+    if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
       refreshHomeShortcutsSlot();
     }
   });
@@ -3122,6 +5544,14 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  await listenPowerTimerUpdated((st) => {
+    systemWidgets.powerStatus = st;
+    syncSystemWidgetsTicker();
+    if (controller.getState() === 'expanded' && activeTabHasKind(['power_timer'])) {
+      patchWidgetsByKind('power_timer');
+    }
+  });
+
   await listenAudioLevel(({ level, beat }) => {
     if (!config.music_pulse || !latestMedia.active || !latestMedia.is_playing) {
       applyMusicPulseVisual(0, 0);
@@ -3163,7 +5593,10 @@ async function bootstrap(): Promise<void> {
       void loadLyricsForCurrentTrack(latestMedia);
     }
 
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'home') {
+    if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
+      if (activeTabHasKind(['player_mini'])) {
+        patchMiniPlayerWidgets(tabContent, latestMedia, latestVolume, currentPalette);
+      }
       refreshHomePlayerSlot();
     }
     if (!latestMedia.active || !latestMedia.is_playing) {

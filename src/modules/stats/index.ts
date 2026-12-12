@@ -81,6 +81,8 @@ export function renderIdlePill(
   agentsSnap?: AgentsSnapshotPayload,
   pillSkin: PillSkinId = 'none',
   pillSkinColor = '',
+  micAppLabel: string | null = null,
+  currencyBadge: string | null = null,
 ): void {
   const centerItems: string[] = [];
   const showLiveLyric = Boolean(
@@ -91,8 +93,9 @@ export function renderIdlePill(
   if (pill.show_privacy && indicators) {
     const { mic_active, mic_apps, cam_active, cam_apps } = indicators.privacy;
     if (mic_active || cam_active) {
+      const micText = mic_active && micAppLabel ? micAppLabel : '';
       const micHtml = mic_active
-        ? `<span class="pill-privacy-dot is-mic" title="Микрофон: ${escapeHtml(mic_apps.join(', ') || 'занят')}">${icons.mic(11)}</span>`
+        ? `<span class="pill-privacy-dot is-mic${micText ? ' is-named' : ''}" title="Микрофон: ${escapeHtml(mic_apps.join(', ') || 'занят')}">${icons.mic(11)}${micText ? `<span class="pill-privacy-name">${escapeHtml(micText)}</span>` : ''}</span>`
         : '';
       const camHtml = cam_active
         ? `<span class="pill-privacy-dot is-cam" title="Камера: ${escapeHtml(cam_apps.join(', ') || 'занята')}">${icons.camera(11)}</span>`
@@ -387,6 +390,15 @@ export function renderIdlePill(
     `);
   }
 
+  // 9. Опциональный компактный курс валюты или крипты (#30)
+  if (!showLiveLyric && pill.show_currency && currencyBadge) {
+    centerItems.push(`
+      <span class="idle-pill-group idle-currency" title="Курс ${escapeHtml(pill.currency_pair || 'USD/RUB')}">
+        <span class="idle-metric-val">${escapeHtml(currencyBadge)}</span>
+      </span>
+    `);
+  }
+
   const playingMedia = media && media.active && media.is_playing;
   const hasAlert = Boolean(
     recording?.recording ||
@@ -477,7 +489,7 @@ export function renderPillSettingsTab(
       ? `↑ ${formatFullSpeed(stats.network.up_bps)}`
       : 'Включите ниже для замера';
 
-  const toggles: Array<{ key: keyof Omit<PillWidgetsConfig, 'metrics_interval_ms'>; label: string }> = [
+  const toggles: Array<{ key: keyof Omit<PillWidgetsConfig, 'metrics_interval_ms' | 'currency_pair'>; label: string }> = [
     { key: 'show_battery', label: 'Батарея' },
     { key: 'show_bluetooth', label: 'Bluetooth' },
     { key: 'show_cpu', label: 'CPU' },

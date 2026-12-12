@@ -7,10 +7,13 @@ import type {
   AppConfig,
   AppShortcut,
   AudioLevelPayload,
+  AudioOutputInfo,
   ChatConfig,
   ChatRect,
   ChatStatusPayload,
   CitySearchResult,
+  CleanTempResult,
+  CleanupStats,
   ClipboardConfig,
   ClipboardCopiedEvent,
   ClipboardEntry,
@@ -18,16 +21,27 @@ import type {
   CommandSearchItem,
   ControlLiveUpdate,
   ControlSnapshot,
+  CryptoRatesPayload,
   CurrencyRatesPayload,
   CursorGazePayload,
+  DiskInfo,
   FileDragHoverPayload,
+  GeminiChatMessage,
+  GeminiChunkPayload,
+  GeminiImageAttachment,
+  GeminiModelInfo,
   GeneralSettingsUpdate,
+  GpuStatusInfo,
   LayoutFixedEvent,
+  LocalPortInfo,
   LyricsPayload,
+  MacroRunResult,
   MediaStatePayload,
   MonitorEntry,
   NotesData,
   OcrResultEvent,
+  PowerTimerStatus,
+  ProcessInfo,
   OverlayMetadata,
   PhoneReceivedEvent,
   PhoneStatusPayload,
@@ -43,7 +57,9 @@ import type {
   ScreenshotTool,
   ShelfItem,
   PointerStateEvent,
+  SteamHubPayload,
   SystemStatsPayload,
+  TabsConfig,
   TimerEntry,
   TimerFiredPayload,
   TranslateResponse,
@@ -58,6 +74,17 @@ export function isTauriEnv(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export const DEFAULT_TABS_CONFIG: TabsConfig = {
+  order: ['home', 'weather', 'chat', 'clipboard', 'text', 'shelf', 'notes', 'control', 'phone'],
+  hidden_tabs: [],
+  home_widgets: [
+    { id: 'home-player', kind: 'player_full', span: 'half', rows: 3, title: '', settings: {} },
+    { id: 'home-tiles', kind: 'action_tiles', span: 'half', rows: 3, title: '', settings: {} },
+    { id: 'home-dock', kind: 'shortcuts_dock', span: 'full', rows: 1, title: '', settings: {} },
+  ],
+  custom_tabs: [],
+};
+
 // Дефолтная конфигурация для отладки вне Tauri
 export const DEFAULT_CONFIG: AppConfig = {
   expand_delay_ms: 120,
@@ -71,6 +98,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   pill_skin: 'cat',
   pill_skin_color: '',
   preferred_monitor: '',
+  island_position: { anchor: 'center', offset_x: 0, offset_y: 0 },
+  tabs: DEFAULT_TABS_CONFIG,
   toggle_island_hotkey: 'Ctrl+Shift+I',
   command_hotkey: 'Alt+Space',
   layout_fix_hotkey: 'Ctrl+Shift+L',
@@ -90,6 +119,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     show_copied_badge: true,
     show_apps_status: true,
     show_pill_lyrics: true,
+    show_currency: false,
+    currency_pair: 'USD/RUB',
   },
   shortcuts: [],
   weather: {
@@ -114,6 +145,8 @@ export const DEFAULT_CONFIG: AppConfig = {
       { id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com/' },
     ],
     active_provider_id: 'chatgpt',
+    gemini_api_key: '',
+    gemini_model: 'gemini-4-hydrogen',
   },
 };
 
@@ -672,6 +705,46 @@ export async function listenChatStatus(
   });
 }
 
+export async function geminiSendMessage(
+  requestId: string,
+  messages: GeminiChatMessage[],
+  model?: string,
+): Promise<void> {
+  if (!isTauriEnv()) {
+    throw new Error('Gemini API доступен внутри Win Island');
+  }
+  await invoke('gemini_send_message', { requestId, messages, model });
+}
+
+export async function geminiCancelGeneration(): Promise<void> {
+  if (!isTauriEnv()) return;
+  await invoke('gemini_cancel_generation');
+}
+
+export async function geminiListModels(): Promise<GeminiModelInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<GeminiModelInfo[]>('gemini_list_models');
+}
+
+export async function geminiPickImages(): Promise<GeminiImageAttachment[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<GeminiImageAttachment[]>('gemini_pick_images');
+}
+
+export async function geminiReadClipboardImage(): Promise<GeminiImageAttachment | null> {
+  if (!isTauriEnv()) return null;
+  return invoke<GeminiImageAttachment | null>('gemini_read_clipboard_image');
+}
+
+export async function listenGeminiChunk(
+  handler: (payload: GeminiChunkPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  return listen<GeminiChunkPayload>('chat:gemini-chunk', (event) => {
+    handler(event.payload);
+  });
+}
+
 // --- Запись экрана (Этап 10) ---
 
 export async function getRecordingState(): Promise<RecordingStatePayload> {
@@ -726,6 +799,13 @@ export async function getIslandHidden(): Promise<boolean> {
 export async function toggleIslandVisible(): Promise<boolean> {
   if (!isTauriEnv()) return false;
   return invoke<boolean>('toggle_island_visible_cmd');
+}
+
+export async function updateTabsConfig(tabs: TabsConfig): Promise<AppConfig> {
+  if (!isTauriEnv()) {
+    return { ...DEFAULT_CONFIG, tabs };
+  }
+  return invoke<AppConfig>('update_tabs_config', { tabs });
 }
 
 export async function updateGeneralSettings(
@@ -926,6 +1006,16 @@ export async function getControlSnapshot(): Promise<ControlSnapshot | null> {
 export async function getControlLiveMetrics(): Promise<ControlLiveUpdate | null> {
   if (!isTauriEnv()) return null;
   return invoke<ControlLiveUpdate>('get_control_live_metrics');
+}
+
+export async function getDisksInfo(): Promise<DiskInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<DiskInfo[]>('get_disks_info');
+}
+
+export async function pickCustomShortcutEntry(): Promise<AppShortcut | null> {
+  if (!isTauriEnv()) return null;
+  return invoke<AppShortcut | null>('pick_custom_shortcut_entry');
 }
 
 export async function toggleWifiRadio(enable: boolean): Promise<RadioToggleInfo> {
@@ -1211,4 +1301,122 @@ export async function listenDisplayChanged(
   return listen('island:display-changed', () => {
     handler();
   });
+}
+
+// --- Системные виджеты (Этап 3: процессы, таймер питания, очистка, аудиовыходы, GPU, порты) ---
+
+export async function widgetsGetTopProcesses(sortBy: 'cpu' | 'ram' = 'cpu'): Promise<ProcessInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<ProcessInfo[]>('widgets_get_top_processes', { sortBy });
+}
+
+export async function widgetsKillProcess(pid: number): Promise<void> {
+  if (!isTauriEnv()) return;
+  await invoke('widgets_kill_process', { pid });
+}
+
+export async function widgetsGetPowerTimer(): Promise<PowerTimerStatus> {
+  if (!isTauriEnv()) {
+    return { active: false, mode: 'sleep', target_unix_ms: 0, total_sec: 0 };
+  }
+  return invoke<PowerTimerStatus>('widgets_get_power_timer');
+}
+
+export async function widgetsStartPowerTimer(
+  mode: 'sleep' | 'shutdown' | 'reboot',
+  minutes: number,
+): Promise<PowerTimerStatus> {
+  if (!isTauriEnv()) {
+    return { active: false, mode, target_unix_ms: 0, total_sec: 0 };
+  }
+  return invoke<PowerTimerStatus>('widgets_start_power_timer', { mode, minutes });
+}
+
+export async function widgetsCancelPowerTimer(): Promise<PowerTimerStatus> {
+  if (!isTauriEnv()) {
+    return { active: false, mode: 'sleep', target_unix_ms: 0, total_sec: 0 };
+  }
+  return invoke<PowerTimerStatus>('widgets_cancel_power_timer');
+}
+
+export async function listenPowerTimerUpdated(
+  handler: (payload: PowerTimerStatus) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  return listen<PowerTimerStatus>('island:power-timer-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function widgetsGetCleanupStats(): Promise<CleanupStats> {
+  if (!isTauriEnv()) return { recycle_bytes: 0, recycle_items: 0, temp_bytes: 0 };
+  return invoke<CleanupStats>('widgets_get_cleanup_stats');
+}
+
+export async function widgetsEmptyRecycleBin(): Promise<CleanupStats> {
+  if (!isTauriEnv()) return { recycle_bytes: 0, recycle_items: 0, temp_bytes: 0 };
+  return invoke<CleanupStats>('widgets_empty_recycle_bin');
+}
+
+export async function widgetsCleanTempFiles(): Promise<[CleanTempResult, CleanupStats]> {
+  if (!isTauriEnv()) {
+    return [
+      { freed_bytes: 0, skipped_count: 0 },
+      { recycle_bytes: 0, recycle_items: 0, temp_bytes: 0 },
+    ];
+  }
+  return invoke<[CleanTempResult, CleanupStats]>('widgets_clean_temp_files');
+}
+
+export async function widgetsListAudioOutputs(): Promise<AudioOutputInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<AudioOutputInfo[]>('widgets_list_audio_outputs');
+}
+
+export async function widgetsSetAudioOutput(deviceId: string): Promise<AudioOutputInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<AudioOutputInfo[]>('widgets_set_audio_output', { deviceId });
+}
+
+export async function widgetsGetGpuStatus(): Promise<GpuStatusInfo> {
+  if (!isTauriEnv()) {
+    return {
+      available: false,
+      name: '',
+      load_percent: null,
+      temp_c: null,
+      vram_used_mb: null,
+      vram_total_mb: null,
+    };
+  }
+  return invoke<GpuStatusInfo>('widgets_get_gpu_status');
+}
+
+export async function widgetsGetLocalPorts(): Promise<LocalPortInfo[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<LocalPortInfo[]>('widgets_get_local_ports');
+}
+
+export async function widgetsGetCryptoRates(forceRefresh = false): Promise<CryptoRatesPayload> {
+  if (!isTauriEnv()) {
+    return { updated_at_sec: 0, prices_usd: {}, stale: true };
+  }
+  return invoke<CryptoRatesPayload>('widgets_get_crypto_rates', { forceRefresh });
+}
+
+export async function widgetsRunMacro(
+  command: string,
+  shell: 'powershell' | 'cmd' = 'powershell',
+): Promise<MacroRunResult> {
+  if (!isTauriEnv()) {
+    return { ok: false, output: 'Недоступно вне приложения' };
+  }
+  return invoke<MacroRunResult>('widgets_run_macro', { command, shell });
+}
+
+export async function widgetsGetSteamHub(): Promise<SteamHubPayload> {
+  if (!isTauriEnv()) {
+    return { installed: false, running_app_id: 0, games: [] };
+  }
+  return invoke<SteamHubPayload>('widgets_get_steam_hub');
 }
