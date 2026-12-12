@@ -1,6 +1,6 @@
 [package]
 name = "win-island"
-version = "1.1.0"
+version = "1.2.0"
 description = "Dynamic Island for Windows"
 authors = ["Win Island"]
 edition = "2021"

@@ -1,4 +1,5 @@
 {
+  "language": "ru",
   "expand_delay_ms": 120,
   "collapse_delay_ms": 400,
   "animation_speed": 1.0,
