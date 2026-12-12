@@ -1,13 +1,14 @@
 import './settings.css';
+import { getLang, setLang, tr } from '../core/i18n';
 import {
+  getPillSkins,
+  getSkinColorPresets,
   hexToRgb,
   normalizePillSkin,
   normalizeSkinColor,
   parseColorInputToHex,
-  PILL_SKINS,
   renderSkinAvatarSvg,
   rgbToHex,
-  SKIN_COLOR_PRESETS,
 } from '../core/skins';
 import {
   DEFAULT_TABS_CONFIG,
@@ -59,7 +60,7 @@ import {
   WIDGET_GRID_TOTAL_CELLS,
 } from '../modules/widgets/grid';
 import { icons } from '../ui/icons';
-import { CUSTOM_TAB_ICONS, getCustomTabIconSvg, TABS } from '../ui/tabs';
+import { getCustomTabIcons, getCustomTabIconSvg, getTabs } from '../ui/tabs';
 
 type SectionId =
   | 'general'
@@ -71,23 +72,27 @@ type SectionId =
   | 'clipboard'
   | 'hotkeys';
 
-const SECTIONS: Array<{ id: SectionId; label: string; icon: string }> = [
-  { id: 'general', label: 'Общие', icon: icons.settings(15) },
-  { id: 'builder', label: 'Конструктор Вкладок', icon: icons.sliders(15) },
-  { id: 'appearance', label: 'Оформление', icon: icons.sparkles(15) },
-  { id: 'pill', label: 'Пилюля', icon: icons.activity(15) },
-  { id: 'weather', label: 'Погода', icon: icons.weather(15) },
-  { id: 'apps', label: 'Ярлыки и Чат', icon: icons.chat(15) },
-  { id: 'clipboard', label: 'Буфер обмена', icon: icons.clipboard(15) },
-  { id: 'hotkeys', label: 'Хоткеи', icon: icons.terminal(15) },
-];
+function getSections(): Array<{ id: SectionId; label: string; icon: string }> {
+  return [
+    { id: 'general', label: tr('Общие', 'General'), icon: icons.settings(15) },
+    { id: 'builder', label: tr('Конструктор Вкладок', 'Tab Builder'), icon: icons.sliders(15) },
+    { id: 'appearance', label: tr('Оформление', 'Appearance'), icon: icons.sparkles(15) },
+    { id: 'pill', label: tr('Пилюля', 'Pill'), icon: icons.activity(15) },
+    { id: 'weather', label: tr('Погода', 'Weather'), icon: icons.weather(15) },
+    { id: 'apps', label: tr('Ярлыки и Чат', 'Apps & Chat'), icon: icons.chat(15) },
+    { id: 'clipboard', label: tr('Буфер обмена', 'Clipboard'), icon: icons.clipboard(15) },
+    { id: 'hotkeys', label: tr('Хоткеи', 'Hotkeys'), icon: icons.terminal(15) },
+  ];
+}
 
-const THEMES = [
-  { id: 'obsidian', label: 'Обсидиан', preview: 'rgba(11, 12, 17, 0.98)' },
-  { id: 'midnight', label: 'Полуночный', preview: 'linear-gradient(135deg, #0d1628, #101b32)' },
-  { id: 'graphite', label: 'Графит', preview: 'linear-gradient(135deg, #1b1d24, #252833)' },
-  { id: 'oled', label: 'OLED Чёрный', preview: '#000000' },
-];
+function getThemes() {
+  return [
+    { id: 'obsidian', label: tr('Обсидиан', 'Obsidian'), preview: 'rgba(11, 12, 17, 0.98)' },
+    { id: 'midnight', label: tr('Полуночный', 'Midnight'), preview: 'linear-gradient(135deg, #0d1628, #101b32)' },
+    { id: 'graphite', label: tr('Графит', 'Graphite'), preview: 'linear-gradient(135deg, #1b1d24, #252833)' },
+    { id: 'oled', label: tr('OLED Чёрный', 'OLED Black'), preview: '#000000' },
+  ];
+}
 
 const ACCENT_PRESETS = [
   '#60a5fa',
@@ -148,6 +153,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   if (!app) return;
 
   let config: AppConfig = await getConfig();
+  setLang(config.language);
   let shortcuts: AppShortcut[] = await getShortcuts();
   let monitors: MonitorEntry[] = await listMonitors();
   let notesData: NotesData = await getNotesData().catch(() => ({ folders: [], notes: [] }));
@@ -198,15 +204,34 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     switch (activeSection) {
       case 'general':
         return `
-          <h2 class="settings-page-title">Общие настройки</h2>
-          <p class="settings-page-sub">Автозапуск, видимость острова и положение на экране.</p>
+          <h2 class="settings-page-title">${tr('Общие настройки', 'General Settings')}</h2>
+          <p class="settings-page-sub">${tr('Язык, автозапуск, видимость острова и положение на экране.', 'Language, autostart, island visibility, and screen position.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Система</div>
+            <div class="settings-card-title">${tr('Система', 'System')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Запускать вместе с Windows</div>
-                <div class="settings-row-desc">Добавляет Win Island в автозагрузку текущего пользователя (HKCU\\...\\Run).</div>
+                <div class="settings-row-label">${tr('Язык интерфейса', 'Interface language')}</div>
+                <div class="settings-row-desc">${tr('Мгновенно переключает интерфейс, трей и уведомления между русским и английским.', 'Instantly switches the UI, system tray, and notifications between Russian and English.')}</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                <button
+                  type="button"
+                  class="st-preset-btn ${getLang() === 'ru' ? 'is-active' : ''}"
+                  data-st-lang="ru"
+                >Русский</button>
+                <button
+                  type="button"
+                  class="st-preset-btn ${getLang() === 'en' ? 'is-active' : ''}"
+                  data-st-lang="en"
+                >English</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">${tr('Запускать вместе с Windows', 'Launch on Windows startup')}</div>
+                <div class="settings-row-desc">${tr('Добавляет Win Island в автозагрузку текущего пользователя (HKCU\\...\\Run).', 'Adds Win Island to current-user Windows autostart (HKCU\\...\\Run).')}</div>
               </div>
               <button
                 type="button"
@@ -218,27 +243,27 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Видимость острова</div>
-                <div class="settings-row-desc">Также можно переключать из трея или хоткеем ${escapeHtml(config.toggle_island_hotkey)}.</div>
+                <div class="settings-row-label">${tr('Видимость острова', 'Island visibility')}</div>
+                <div class="settings-row-desc">${tr('Также можно переключать из трея или хоткеем', 'Can also be toggled from the tray icon or hotkey')} ${escapeHtml(config.toggle_island_hotkey)}.</div>
               </div>
               <button type="button" id="btn-st-toggle-vis" class="st-btn">
-                ${islandHidden ? 'Показать остров' : 'Скрыть остров'}
+                ${islandHidden ? tr('Показать остров', 'Show island') : tr('Скрыть остров', 'Hide island')}
               </button>
             </div>
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Положение островка на экране</div>
+            <div class="settings-card-title">${tr('Положение островка на экране', 'Island screen position')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Привязка по горизонтали</div>
-                <div class="settings-row-desc">Выравнивает пилюлю и направление раскрытия панели.</div>
+                <div class="settings-row-label">${tr('Привязка по горизонтали', 'Horizontal anchor')}</div>
+                <div class="settings-row-desc">${tr('Выравнивает пилюлю и направление раскрытия панели.', 'Aligns the pill and panel expansion direction.')}</div>
               </div>
               <div class="st-presets" style="margin-top:0">
                 ${[
-                  { id: 'left', label: 'Слева' },
-                  { id: 'center', label: 'По центру' },
-                  { id: 'right', label: 'Справа' },
+                  { id: 'left', label: tr('Слева', 'Left') },
+                  { id: 'center', label: tr('По центру', 'Center') },
+                  { id: 'right', label: tr('Справа', 'Right') },
                 ]
                   .map(
                     (a) => `
@@ -255,8 +280,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Смещение по горизонтали (X)</div>
-                <div class="settings-row-desc">Сдвиг влево или вправо в пределах экрана.</div>
+                <div class="settings-row-label">${tr('Смещение по горизонтали (X)', 'Horizontal offset (X)')}</div>
+                <div class="settings-row-desc">${tr('Сдвиг влево или вправо в пределах экрана.', 'Shifts the island left or right within the screen.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-pos-offset-x" class="st-slider" min="-500" max="500" step="10" value="${pos.offset_x}" />
@@ -266,8 +291,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Отступ от верхнего края (Y)</div>
-                <div class="settings-row-desc">Удобно, если нужно сдвинуть остров чуть ниже.</div>
+                <div class="settings-row-label">${tr('Отступ от верхнего края (Y)', 'Top edge margin (Y)')}</div>
+                <div class="settings-row-desc">${tr('Удобно, если нужно сдвинуть остров чуть ниже.', 'Useful if you want the island placed slightly lower.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-pos-offset-y" class="st-slider" min="0" max="200" step="4" value="${pos.offset_y}" />
@@ -277,31 +302,31 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Выравнивание и сброс</div>
-                <div class="settings-row-desc">Остров сам пересчитывает позицию при смене DPI или подключении мониторов.</div>
+                <div class="settings-row-label">${tr('Выравнивание и сброс', 'Alignment & reset')}</div>
+                <div class="settings-row-desc">${tr('Остров сам пересчитывает позицию при смене DPI или подключении мониторов.', 'The island automatically recalculates position on DPI or monitor changes.')}</div>
               </div>
               <div class="st-presets" style="margin-top:0">
-                <button type="button" id="btn-st-recenter" class="st-btn">Пересчитать</button>
-                <button type="button" id="btn-st-pos-reset" class="st-btn">По центру (0, 0)</button>
+                <button type="button" id="btn-st-recenter" class="st-btn">${tr('Пересчитать', 'Recenter')}</button>
+                <button type="button" id="btn-st-pos-reset" class="st-btn">${tr('По центру (0, 0)', 'Center (0, 0)')}</button>
               </div>
             </div>
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Монитор и масштабирование DPI</div>
+            <div class="settings-card-title">${tr('Монитор и масштабирование DPI', 'Display & DPI scaling')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Экран для острова</div>
-                <div class="settings-row-desc">Если выбранный монитор отключить, остров автоматически вернётся на основной.</div>
+                <div class="settings-row-label">${tr('Экран для острова', 'Target display')}</div>
+                <div class="settings-row-desc">${tr('Если выбранный монитор отключить, остров автоматически вернётся на основной.', 'If the selected display disconnects, the island falls back to primary.')}</div>
               </div>
-              <button type="button" id="btn-st-refresh-monitors" class="st-btn">Обновить</button>
+              <button type="button" id="btn-st-refresh-monitors" class="st-btn">${tr('Обновить', 'Refresh')}</button>
             </div>
             <div class="st-presets" style="margin-top:0">
               <button
                 type="button"
                 class="st-preset-btn ${!config.preferred_monitor || config.preferred_monitor === 'primary' ? 'is-active' : ''}"
                 data-st-monitor=""
-              >Основной (авто)</button>
+              >${tr('Основной (авто)', 'Primary (auto)')}</button>
               ${monitors
                 .map(
                   (m) => `
@@ -317,11 +342,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">О конфигурации</div>
+            <div class="settings-card-title">${tr('О конфигурации', 'Configuration')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Файл настроек</div>
-                <div class="settings-row-desc">%APPDATA%\\win-island\\config.json — все изменения применяются мгновенно.</div>
+                <div class="settings-row-label">${tr('Файл настроек', 'Config file')}</div>
+                <div class="settings-row-desc">%APPDATA%\\win-island\\config.json — ${tr('все изменения применяются мгновенно.', 'all changes apply immediately.')}</div>
               </div>
             </div>
           </div>
@@ -329,8 +354,9 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
       case 'builder': {
         const tabsCfg = getTabsCfg();
+        const customIcons = getCustomTabIcons();
         const tabMetaMap = new Map<string, { id: string; label: string; icon: string; isCustom: boolean }>();
-        for (const t of TABS) {
+        for (const t of getTabs()) {
           tabMetaMap.set(t.id, { id: t.id, label: t.label, icon: t.icon, isCustom: false });
         }
         for (const ct of tabsCfg.custom_tabs) {
@@ -353,7 +379,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         const visibleCount = orderedEntries.filter((e) => !hiddenSet.has(e.id)).length;
 
         const editableTabs: Array<{ id: string; label: string; isCustom: boolean; custom?: CustomTabConfig }> = [
-          { id: 'home', label: 'Главная', isCustom: false },
+          { id: 'home', label: tr('Главная', 'Home'), isCustom: false },
           ...tabsCfg.custom_tabs.map((ct) => ({ id: ct.id, label: ct.label, isCustom: true, custom: ct })),
         ];
         if (!editableTabs.some((t) => t.id === builderTargetTab)) {
@@ -367,11 +393,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         const gridSim = simulateWidgetGrid(targetWidgets);
 
         return `
-          <h2 class="settings-page-title">Конструктор Вкладок</h2>
-          <p class="settings-page-sub">Отключайте лишние вкладки, меняйте их порядок, пересобирайте «Главную» и создавайте свои вкладки.</p>
+          <h2 class="settings-page-title">${tr('Конструктор Вкладок', 'Tab Builder')}</h2>
+          <p class="settings-page-sub">${tr('Отключайте лишние вкладки, меняйте их порядок, пересобирайте «Главную» и создавайте свои вкладки.', 'Hide unused tabs, reorder them, customize Home, and create your own custom tabs.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Вкладки панели (видимость и порядок)</div>
+            <div class="settings-card-title">${tr('Вкладки панели (видимость и порядок)', 'Panel tabs (visibility & order)')}</div>
             <div class="tb-tabs-list tb-tabs-grid">
               ${orderedEntries
                 .map((entry, idx) => {
@@ -383,26 +409,26 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                       <div class="tb-tab-left">
                         <span class="tb-tab-ico">${entry.icon}</span>
                         <span class="tb-tab-name">${escapeHtml(entry.label)}</span>
-                        ${entry.isCustom ? '<span class="tb-badge">Своя</span>' : ''}
+                        ${entry.isCustom ? `<span class="tb-badge">${tr('Своя', 'Custom')}</span>` : ''}
                       </div>
                       <div class="tb-tab-actions">
                         ${
                           canEditBlocks
-                            ? `<button type="button" class="st-btn tb-mini-btn ${builderTargetTab === entry.id ? 'is-accent' : ''}" data-tb-focus="${escapeHtml(entry.id)}" title="Настроить блоки">Блоки</button>`
+                            ? `<button type="button" class="st-btn tb-mini-btn ${builderTargetTab === entry.id ? 'is-accent' : ''}" data-tb-focus="${escapeHtml(entry.id)}" title="${tr('Настроить блоки', 'Edit widgets')}">${tr('Блоки', 'Widgets')}</button>`
                             : ''
                         }
-                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="up:${escapeHtml(entry.id)}" ${idx === 0 ? 'disabled' : ''} title="Выше">↑</button>
-                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="down:${escapeHtml(entry.id)}" ${idx === orderedEntries.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
+                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="up:${escapeHtml(entry.id)}" ${idx === 0 ? 'disabled' : ''} title="${tr('Выше', 'Move up')}">↑</button>
+                        <button type="button" class="st-btn tb-icon-btn" data-tb-move="down:${escapeHtml(entry.id)}" ${idx === orderedEntries.length - 1 ? 'disabled' : ''} title="${tr('Ниже', 'Move down')}">↓</button>
                         ${
                           entry.isCustom
-                            ? `<button type="button" class="st-btn is-danger tb-icon-btn" data-tb-delete="${escapeHtml(entry.id)}" title="Удалить вкладку">×</button>`
+                            ? `<button type="button" class="st-btn is-danger tb-icon-btn" data-tb-delete="${escapeHtml(entry.id)}" title="${tr('Удалить вкладку', 'Delete tab')}">×</button>`
                             : ''
                         }
                         <button
                           type="button"
                           class="st-switch ${!isHidden ? 'is-on' : ''}"
                           data-tb-toggle="${escapeHtml(entry.id)}"
-                          ${disableHide ? 'disabled title="Нельзя скрыть последнюю вкладку"' : 'title="Показывать на панели"'}
+                          ${disableHide ? `disabled title="${tr('Нельзя скрыть последнюю вкладку', 'Cannot hide the last visible tab')}"` : `title="${tr('Показывать на панели', 'Show in panel')}"`}
                         ></button>
                       </div>
                     </div>
@@ -412,19 +438,19 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             </div>
 
             <div class="tb-create-box">
-              <div class="tb-create-title">Создать свою вкладку</div>
+              <div class="tb-create-title">${tr('Создать свою вкладку', 'Create custom tab')}</div>
               <div class="tb-create-row">
                 <input
                   type="text"
                   id="input-tb-new-label"
                   class="st-input"
                   value="${escapeHtml(builderNewTabName)}"
-                  placeholder="Название (например: Работа, Игры, Система)..."
+                  placeholder="${tr('Название (например: Работа, Игры, Система)...', 'Name (e.g., Work, Gaming, System)...')}"
                 />
-                <button type="button" id="btn-tb-create-tab" class="st-btn is-primary">Добавить вкладку</button>
+                <button type="button" id="btn-tb-create-tab" class="st-btn is-primary">${tr('Добавить вкладку', 'Add tab')}</button>
               </div>
               <div class="tb-icons-row">
-                ${CUSTOM_TAB_ICONS.map(
+                ${customIcons.map(
                   (ic) => `
                   <button
                     type="button"
@@ -442,15 +468,15 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             <div class="settings-row" style="padding:0 0 6px 0">
               <div class="settings-row-info">
                 <div class="settings-card-title" style="margin:0">
-                  Содержимое вкладки
+                  ${tr('Содержимое вкладки', 'Tab contents')}
                   <span class="tb-cap-pill ${gridSim.usedCells >= WIDGET_GRID_TOTAL_CELLS ? 'is-full' : ''}">
-                    Сетка 2×4: ${gridSim.usedCells}/${WIDGET_GRID_TOTAL_CELLS} яч.
+                    ${tr('Сетка 2×4', 'Grid 2×4')}: ${gridSim.usedCells}/${WIDGET_GRID_TOTAL_CELLS} ${tr('яч.', 'cells')}
                   </span>
                 </div>
               </div>
               ${
                 builderTargetTab === 'home'
-                  ? `<button type="button" id="btn-tb-reset-home" class="st-btn">Сбросить «Главную»</button>`
+                  ? `<button type="button" id="btn-tb-reset-home" class="st-btn">${tr('Сбросить «Главную»', 'Reset Home')}</button>`
                   : ''
               }
             </div>
@@ -478,10 +504,10 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                       id="input-tb-rename-label"
                       class="st-input"
                       value="${escapeHtml(currentTargetMeta.custom.label)}"
-                      placeholder="Название вкладки"
+                      placeholder="${tr('Название вкладки', 'Tab name')}"
                     />
                     <div class="tb-icons-row">
-                      ${CUSTOM_TAB_ICONS.map(
+                      ${customIcons.map(
                         (ic) => `
                         <button
                           type="button"
@@ -500,7 +526,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             <div class="tb-widgets-list tb-widgets-grid">
               ${
                 targetWidgets.length === 0
-                  ? '<div class="st-empty-hint tb-grid-empty">На этой вкладке пока нет блоков. Выберите виджеты ниже, чтобы добавить их.</div>'
+                  ? `<div class="st-empty-hint tb-grid-empty">${tr('На этой вкладке пока нет блоков. Выберите виджеты ниже, чтобы добавить их.', 'No widgets on this tab yet. Pick widgets below to add them.')}</div>`
                   : targetWidgets
                       .map((w) => {
                         const meta = WIDGET_CATALOG.find((c) => c.kind === w.kind);
@@ -517,7 +543,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                               : new Set<string>(ACTION_TILE_CATALOG.map((t) => t.id));
                           extraHtml = `
                             <div class="tb-wg-sub">
-                              <div class="tb-wg-sub-label">Плитки в этом блоке:</div>
+                              <div class="tb-wg-sub-label">${tr('Плитки в этом блоке:', 'Tiles in this block:')}</div>
                               <div class="tb-tile-chips">
                                 ${ACTION_TILE_CATALOG.map(
                                   (tile) => `
@@ -539,9 +565,9 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                           extraHtml = `
                             <div class="tb-wg-sub">
                               <div class="tb-wg-sub-row">
-                                <span class="tb-wg-sub-label">Режим дока:</span>
-                                <button type="button" class="tb-mini-chip ${!isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:global">Общий док</button>
-                                <button type="button" class="tb-mini-chip ${isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:custom">Своя полка</button>
+                                <span class="tb-wg-sub-label">${tr('Режим дока:', 'Dock mode:')}</span>
+                                <button type="button" class="tb-mini-chip ${!isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:global">${tr('Общий док', 'Shared dock')}</button>
+                                <button type="button" class="tb-mini-chip ${isCustomDock ? 'is-on' : ''}" data-wg-dock-mode="${escapeHtml(w.id)}:custom">${tr('Своя полка', 'Custom dock')}</button>
                               </div>
                               ${
                                 isCustomDock
@@ -552,12 +578,12 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                                           (sc) => `
                                         <span class="tb-sc-pill">
                                           ${escapeHtml(sc.name)}
-                                          <button type="button" data-wg-dock-del="${escapeHtml(w.id)}:${escapeHtml(sc.id)}" title="Убрать">×</button>
+                                          <button type="button" data-wg-dock-del="${escapeHtml(w.id)}:${escapeHtml(sc.id)}" title="${tr('Убрать', 'Remove')}">×</button>
                                         </span>
                                       `,
                                         )
                                         .join('')}
-                                      <button type="button" class="st-btn tb-mini-btn" data-wg-dock-add="${escapeHtml(w.id)}">+ Ярлык</button>
+                                      <button type="button" class="st-btn tb-mini-btn" data-wg-dock-add="${escapeHtml(w.id)}">${tr('+ Ярлык', '+ Shortcut')}</button>
                                     </div>
                                   `
                                   : ''
@@ -569,9 +595,9 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                             typeof w.settings?.note_id === 'string' ? w.settings.note_id : '';
                           extraHtml = `
                             <div class="tb-wg-sub">
-                              <div class="tb-wg-sub-label">Какую заметку закреплять:</div>
+                              <div class="tb-wg-sub-label">${tr('Какую заметку закреплять:', 'Note to pin:')}</div>
                               <div class="tb-tile-chips">
-                                <button type="button" class="tb-mini-chip ${!curNoteId ? 'is-on' : ''}" data-wg-note-pick="${escapeHtml(w.id)}:">Последняя активная</button>
+                                <button type="button" class="tb-mini-chip ${!curNoteId ? 'is-on' : ''}" data-wg-note-pick="${escapeHtml(w.id)}:">${tr('Последняя активная', 'Last active')}</button>
                                 ${notesData.notes
                                   .slice(0, 8)
                                   .map(
@@ -580,7 +606,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                                     type="button"
                                     class="tb-mini-chip ${curNoteId === n.id ? 'is-on' : ''}"
                                     data-wg-note-pick="${escapeHtml(w.id)}:${escapeHtml(n.id)}"
-                                  >${escapeHtml((n.title || n.plain_preview || 'Заметка').slice(0, 22))}</button>
+                                  >${escapeHtml((n.title || n.plain_preview || tr('Заметка', 'Note')).slice(0, 22))}</button>
                                 `,
                                   )
                                   .join('')}
@@ -602,7 +628,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                           >
                             <div class="tb-wg-top">
                               <div class="tb-wg-info">
-                                <span class="tb-wg-grip" title="Перетащите мышкой для изменения порядка">${icons.grip(13)}</span>
+                                <span class="tb-wg-grip" title="${tr('Перетащите мышкой для изменения порядка', 'Drag with mouse to reorder')}">${icons.grip(13)}</span>
                                 <span class="tb-wg-name">${escapeHtml(label)}</span>
                                 <span class="tb-size-tag">${cols}×${rows}</span>
                               </div>
@@ -611,14 +637,14 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                                   type="button"
                                   class="st-btn tb-mini-btn"
                                   data-wg-span-toggle="${escapeHtml(w.id)}"
-                                  ${cols === 1 && !canGrowWidth ? 'disabled title="Нет места для растяжения на всю ширину"' : 'title="Растянуть/сузить по ширине"'}
-                                >${cols === 2 ? 'Уже ½' : 'Шире'}</button>
-                                <span class="tb-height-stepper" title="Растянуть/сузить по высоте (строки 1–4)">
+                                  ${cols === 1 && !canGrowWidth ? `disabled title="${tr('Нет места для растяжения на всю ширину', 'Not enough space to expand full width')}"` : `title="${tr('Растянуть/сузить по ширине', 'Toggle half/full width')}"`}
+                                >${cols === 2 ? tr('Уже ½', '1/2 W') : tr('Шире', 'Full W')}</button>
+                                <span class="tb-height-stepper" title="${tr('Растянуть/сузить по высоте (строки 1–4)', 'Resize height (1–4 rows)')}">
                                   <button type="button" class="st-btn tb-step-btn" data-wg-rows-step="dec:${escapeHtml(w.id)}" ${rows <= 1 ? 'disabled' : ''}>−</button>
-                                  <span class="tb-step-val">${rows}р</span>
+                                  <span class="tb-step-val">${rows}${tr('р', 'r')}</span>
                                   <button type="button" class="st-btn tb-step-btn" data-wg-rows-step="inc:${escapeHtml(w.id)}" ${!canGrowHeight ? 'disabled' : ''}>+</button>
                                 </span>
-                                <button type="button" class="st-btn is-danger tb-icon-btn" data-wg-remove="${escapeHtml(w.id)}" title="Убрать блок">×</button>
+                                <button type="button" class="st-btn is-danger tb-icon-btn" data-wg-remove="${escapeHtml(w.id)}" title="${tr('Убрать блок', 'Remove widget')}">×</button>
                               </div>
                             </div>
                             ${extraHtml}
@@ -629,7 +655,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
               }
             </div>
 
-            <div class="tb-catalog-title">Добавить блок на «${escapeHtml(currentTargetMeta.label)}»</div>
+            <div class="tb-catalog-title">${tr('Добавить блок на', 'Add widget to')} «${escapeHtml(currentTargetMeta.label)}»</div>
             <div class="tb-catalog-grid">
               ${WIDGET_CATALOG.map((entry) => {
                 const dims = getDefaultWidgetDimensions(entry.kind);
@@ -651,8 +677,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 const sizeText = canFitDefault
                   ? `${dims.cols}×${dims.rows}`
                   : canFitAny
-                    ? '1×1 (ужато)'
-                    : 'нет места';
+                    ? tr('1×1 (ужато)', '1×1 (fit)')
+                    : tr('нет места', 'no space');
                 return `
                 <button
                   type="button"
@@ -674,15 +700,17 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         `;
       }
 
-      case 'appearance':
+      case 'appearance': {
+        const pillSkins = getPillSkins();
+        const skinPresets = getSkinColorPresets();
         return `
-          <h2 class="settings-page-title">Внешний вид и анимации</h2>
-          <p class="settings-page-sub">Тема подложки, акцентный цвет, масштаб пилюли и отклик пружин.</p>
+          <h2 class="settings-page-title">${tr('Внешний вид и анимации', 'Appearance & animations')}</h2>
+          <p class="settings-page-sub">${tr('Тема подложки, акцентный цвет, масштаб пилюли и отклик пружин.', 'Surface theme, accent color, pill scale, and spring physics.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Тема и цвет</div>
+            <div class="settings-card-title">${tr('Тема и цвет', 'Theme & color')}</div>
             <div class="st-themes-grid">
-              ${THEMES.map(
+              ${getThemes().map(
                 (t) => `
                   <button
                     type="button"
@@ -698,8 +726,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Акцентный цвет</div>
-                <div class="settings-row-desc">Используется для активных кнопок, индикаторов и подсветок.</div>
+                <div class="settings-row-label">${tr('Акцентный цвет', 'Accent color')}</div>
+                <div class="settings-row-desc">${tr('Используется для активных кнопок, индикаторов и подсветок.', 'Used for active buttons, highlights, and indicators.')}</div>
               </div>
               <div class="st-swatches">
                 ${ACCENT_PRESETS.map(
@@ -718,18 +746,18 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                   id="input-st-accent-color"
                   class="st-color-picker"
                   value="${escapeHtml(config.accent_color)}"
-                  title="Выбрать свой цвет"
+                  title="${tr('Выбрать свой цвет', 'Pick custom color')}"
                 />
               </div>
             </div>
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Размеры и пружинные анимации</div>
+            <div class="settings-card-title">${tr('Размеры и пружинные анимации', 'Dimensions & spring animations')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Масштаб пилюли в покое</div>
-                <div class="settings-row-desc">Компактнее или крупнее (85%–115%).</div>
+                <div class="settings-row-label">${tr('Масштаб пилюли в покое', 'Idle pill scale')}</div>
+                <div class="settings-row-desc">${tr('Компактнее или крупнее (85%–115%).', 'Smaller or larger (85%–115%).')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-pill-scale" class="st-slider" min="85" max="115" step="5" value="${Math.round((config.pill_scale ?? 1) * 100)}" />
@@ -739,8 +767,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Скорость анимаций</div>
-                <div class="settings-row-desc">Множитель жёсткости пружины раскрытия и схлопывания.</div>
+                <div class="settings-row-label">${tr('Скорость анимаций', 'Animation speed')}</div>
+                <div class="settings-row-desc">${tr('Множитель жёсткости пружины раскрытия и схлопывания.', 'Spring stiffness multiplier for expand and collapse.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-anim-speed" class="st-slider" min="60" max="180" step="10" value="${Math.round(config.animation_speed * 100)}" />
@@ -750,31 +778,31 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Задержка раскрытия</div>
-                <div class="settings-row-desc">Пауза при наведении курсора, чтобы остров не мигал случайно.</div>
+                <div class="settings-row-label">${tr('Задержка раскрытия', 'Expand delay')}</div>
+                <div class="settings-row-desc">${tr('Пауза при наведении курсора, чтобы остров не мигал случайно.', 'Hover pause so the island does not flicker accidentally.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-expand-delay" class="st-slider" min="40" max="400" step="20" value="${config.expand_delay_ms}" />
-                <span class="st-slider-val" id="val-expand-delay">${config.expand_delay_ms} мс</span>
+                <span class="st-slider-val" id="val-expand-delay">${config.expand_delay_ms} ${tr('мс', 'ms')}</span>
               </div>
             </div>
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Задержка схлопывания</div>
-                <div class="settings-row-desc">Сколько держать панель открытой после ухода курсора.</div>
+                <div class="settings-row-label">${tr('Задержка схлопывания', 'Collapse delay')}</div>
+                <div class="settings-row-desc">${tr('Сколько держать панель открытой после ухода курсора.', 'How long to keep the panel open after pointer leaves.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-collapse-delay" class="st-slider" min="150" max="1000" step="50" value="${config.collapse_delay_ms}" />
-                <span class="st-slider-val" id="val-collapse-delay">${config.collapse_delay_ms} мс</span>
+                <span class="st-slider-val" id="val-collapse-delay">${config.collapse_delay_ms} ${tr('мс', 'ms')}</span>
               </div>
             </div>
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Жилец пилюли (сменный скин-персонаж)</div>
+            <div class="settings-card-title">${tr('Жилец пилюли (сменный скин-персонаж)', 'Pill dweller (switchable character skin)')}</div>
             <div class="st-skins-grid">
-              ${PILL_SKINS.map((sk) => {
+              ${pillSkins.map((sk) => {
                 const active = normalizePillSkin(config.pill_skin) === sk.id;
                 const skinColor = normalizeSkinColor(config.pill_skin_color);
                 return `
@@ -797,7 +825,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             ${(() => {
               const curHex = normalizeSkinColor(config.pill_skin_color);
               const fallbackAccent =
-                PILL_SKINS.find((s) => s.id === normalizePillSkin(config.pill_skin))?.accent ||
+                pillSkins.find((s) => s.id === normalizePillSkin(config.pill_skin))?.accent ||
                 '#fbbf24';
               const displayHex = curHex || fallbackAccent;
               const rgb = hexToRgb(displayHex) || { r: 251, g: 191, b: 36 };
@@ -806,16 +834,16 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 <div class="st-skin-color-box">
                   <div class="settings-row">
                     <div class="settings-row-info">
-                      <div class="settings-row-label">Цвет жильца</div>
-                      <div class="settings-row-desc">${curHex ? `Задан вручную: ${rgbCode} (${curHex.toUpperCase()})` : 'Авто — родная палитра персонажа и реакция на настроение.'}</div>
+                      <div class="settings-row-label">${tr('Цвет жильца', 'Dweller color')}</div>
+                      <div class="settings-row-desc">${curHex ? `${tr('Задан вручную', 'Custom color')}: ${rgbCode} (${curHex.toUpperCase()})` : tr('Авто — родная палитра персонажа и реакция на настроение.', 'Auto — native palette and mood reactions.')}</div>
                     </div>
                     <div class="st-swatches">
                       <button
                         type="button"
                         id="btn-st-skin-color-auto"
                         class="st-preset-btn ${!curHex ? 'is-active' : ''}"
-                      >Авто</button>
-                      ${SKIN_COLOR_PRESETS.map(
+                      >${tr('Авто', 'Auto')}</button>
+                      ${skinPresets.map(
                         (p) => `
                           <button
                             type="button"
@@ -831,7 +859,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                         id="input-st-skin-color-picker"
                         class="st-color-picker"
                         value="${displayHex}"
-                        title="Выбрать произвольный цвет"
+                        title="${tr('Выбрать произвольный цвет', 'Pick custom color')}"
                       />
                     </div>
                   </div>
@@ -855,10 +883,10 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                       id="input-st-skin-rgb"
                       class="st-input st-rgb-code"
                       value="${rgbCode}"
-                      placeholder="rgb(255, 140, 60) или 255, 140, 60"
+                      placeholder="${tr('rgb(255, 140, 60) или 255, 140, 60', 'rgb(255, 140, 60) or 255, 140, 60')}"
                       autocomplete="off"
                     />
-                    <button type="button" id="btn-st-skin-rgb-apply" class="st-btn is-primary">Применить</button>
+                    <button type="button" id="btn-st-skin-rgb-apply" class="st-btn is-primary">${tr('Применить', 'Apply')}</button>
                   </div>
                 </div>
               `;
@@ -866,11 +894,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Живые эффекты и сезонный режим</div>
+            <div class="settings-card-title">${tr('Живые эффекты и сезонный режим', 'Live effects & seasonal mode')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Пульсация края в такт музыке</div>
-                <div class="settings-row-desc">Контур острова светится и упруго пульсирует под реальный бит воспроизведения (0% CPU на паузе).</div>
+                <div class="settings-row-label">${tr('Пульсация края в такт музыке', 'Music-reactive edge pulse')}</div>
+                <div class="settings-row-desc">${tr('Контур острова светится и упруго пульсирует под реальный бит воспроизведения (0% CPU на паузе).', 'The island border glows and pulses with the audio beat (0% CPU when paused).')}</div>
               </div>
               <button
                 type="button"
@@ -881,14 +909,14 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Сезонный режим (снег и гирлянда)</div>
-                <div class="settings-row-desc">Тёплая гирлянда вдоль верхней кромки и мягкий снегопад внутри острова.</div>
+                <div class="settings-row-label">${tr('Сезонный режим (снег и гирлянда)', 'Seasonal mode (snow & lights)')}</div>
+                <div class="settings-row-desc">${tr('Тёплая гирлянда вдоль верхней кромки и мягкий снегопад внутри острова.', 'Warm string lights along the top edge and soft snowfall inside the island.')}</div>
               </div>
               <div class="st-presets" style="margin-top:0">
                 ${[
-                  { id: 'auto', label: 'Авто (зимой)' },
-                  { id: 'winter', label: 'Зима всегда' },
-                  { id: 'off', label: 'Выкл' },
+                  { id: 'auto', label: tr('Авто (зимой)', 'Auto (winter)') },
+                  { id: 'winter', label: tr('Зима всегда', 'Always winter') },
+                  { id: 'off', label: tr('Выкл', 'Off') },
                 ]
                   .map(
                     (opt) => `
@@ -904,6 +932,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             </div>
           </div>
         `;
+      }
 
       case 'pill': {
         const items: Array<{
@@ -911,28 +940,28 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           label: string;
           desc: string;
         }> = [
-          { key: 'show_battery', label: 'Батарея ноутбука', desc: 'На стационарном ПК скрывается автоматически.' },
-          { key: 'show_bluetooth', label: 'Заряд Bluetooth-устройств', desc: 'Показывает подключённые наушники и аксессуары с зарядом.' },
-          { key: 'show_cpu', label: 'Загрузка CPU', desc: 'Текущая нагрузка процессора в процентах.' },
-          { key: 'show_ram', label: 'Использование RAM', desc: 'Доля занятой оперативной памяти.' },
-          { key: 'show_network', label: 'Скорость сети', desc: 'Компактный индикатор входящей/исходящей скорости.' },
-          { key: 'show_currency', label: 'Курс валюты или крипты', desc: 'Компактный курс выбранной пары в свёрнутой пилюле.' },
-          { key: 'show_privacy', label: 'Микрофон и камера заняты', desc: 'Зелёные индикаторы при активном микрофоне или веб-камере (скрываются в простое).' },
-          { key: 'show_keyboard', label: 'Раскладка и Caps Lock', desc: 'Текущий язык ввода (RU/EN) и подсветка активного CAPS.' },
-          { key: 'show_downloads', label: 'Прогресс загрузок', desc: 'Активные загрузки браузеров (.crdownload/.part) и Steam.' },
-          { key: 'show_win_notifications', label: 'Уведомления Windows', desc: 'Показ новых системных уведомлений в острове и счётчик непрочитанных.' },
-          { key: 'show_copied_badge', label: 'Индикатор «Скопировано»', desc: 'Короткая зелёная отметка в пилюле при копировании в буфер.' },
-          { key: 'show_apps_status', label: 'Статус Steam и OBS', desc: 'Запущенная игра в Steam и статус записи/эфира OBS Studio.' },
-          { key: 'show_pill_lyrics', label: 'Текст песни в пилюле', desc: 'Показывает текущую строку синхронизированного текста (LRCLIB) прямо в свёрнутой пилюле.' },
+          { key: 'show_battery', label: tr('Батарея ноутбука', 'Laptop battery'), desc: tr('На стационарном ПК скрывается автоматически.', 'Automatically hidden on desktop PCs.') },
+          { key: 'show_bluetooth', label: tr('Заряд Bluetooth-устройств', 'Bluetooth battery'), desc: tr('Показывает подключённые наушники и аксессуары с зарядом.', 'Shows battery level of connected headphones and accessories.') },
+          { key: 'show_cpu', label: tr('Загрузка CPU', 'CPU usage'), desc: tr('Текущая нагрузка процессора в процентах.', 'Current processor load percentage.') },
+          { key: 'show_ram', label: tr('Использование RAM', 'RAM usage'), desc: tr('Доля занятой оперативной памяти.', 'Percentage of memory currently in use.') },
+          { key: 'show_network', label: tr('Скорость сети', 'Network speed'), desc: tr('Компактный индикатор входящей/исходящей скорости.', 'Compact download/upload speed indicator.') },
+          { key: 'show_currency', label: tr('Курс валюты или крипты', 'Currency / crypto ticker'), desc: tr('Компактный курс выбранной пары в свёрнутой пилюле.', 'Compact rate badge for the selected pair in the idle pill.') },
+          { key: 'show_privacy', label: tr('Микрофон и камера заняты', 'Mic & camera activity'), desc: tr('Зелёные индикаторы при активном микрофоне или веб-камере (скрываются в простое).', 'Green indicators when mic or webcam is active (hidden when idle).') },
+          { key: 'show_keyboard', label: tr('Раскладка и Caps Lock', 'Keyboard layout & Caps Lock'), desc: tr('Текущий язык ввода (RU/EN) и подсветка активного CAPS.', 'Current input language and active CAPS highlight.') },
+          { key: 'show_downloads', label: tr('Прогресс загрузок', 'Download progress'), desc: tr('Активные загрузки браузеров (.crdownload/.part) и Steam.', 'Active browser (.crdownload/.part) and Steam downloads.') },
+          { key: 'show_win_notifications', label: tr('Уведомления Windows', 'Windows notifications'), desc: tr('Показ новых системных уведомлений в острове и счётчик непрочитанных.', 'Shows incoming system notifications and unread counter.') },
+          { key: 'show_copied_badge', label: tr('Индикатор «Скопировано»', '“Copied” indicator'), desc: tr('Короткая зелёная отметка в пилюле при копировании в буфер.', 'Brief green badge in the pill on clipboard copy.') },
+          { key: 'show_apps_status', label: tr('Статус Steam и OBS', 'Steam & OBS status'), desc: tr('Запущенная игра в Steam и статус записи/эфира OBS Studio.', 'Running Steam game and OBS Studio recording/streaming status.') },
+          { key: 'show_pill_lyrics', label: tr('Текст песни в пилюле', 'Lyrics in pill'), desc: tr('Показывает текущую строку синхронизированного текста (LRCLIB) прямо в свёрнутой пилюле.', 'Displays the current synced lyric line (LRCLIB) in the collapsed pill.') },
         ];
         const currencyPairs = ['USD/RUB', 'EUR/RUB', 'USD/KZT', 'BTC/USD', 'ETH/USD', 'TON/USD'];
         const curPair = (config.pill.currency_pair || 'USD/RUB').toUpperCase();
         return `
-          <h2 class="settings-page-title">Что показывать в пилюле</h2>
-          <p class="settings-page-sub">Выключенные метрики не опрашиваются и не расходуют CPU.</p>
+          <h2 class="settings-page-title">${tr('Что показывать в пилюле', 'Pill indicators')}</h2>
+          <p class="settings-page-sub">${tr('Выключенные метрики не опрашиваются и не расходуют CPU.', 'Disabled metrics are not polled and consume zero CPU.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Виджеты состояния Idle</div>
+            <div class="settings-card-title">${tr('Виджеты состояния Idle', 'Idle pill widgets')}</div>
             ${items
               .map(
                 (it) => `
@@ -956,8 +985,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 ? `
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Пара для пилюли</div>
-                <div class="settings-row-desc">Выберите валюту или криптовалюту (обновляется из кэша без лишних запросов).</div>
+                <div class="settings-row-label">${tr('Пара для пилюли', 'Ticker pair')}</div>
+                <div class="settings-row-desc">${tr('Выберите валюту или криптовалюту (обновляется из кэша без лишних запросов).', 'Choose a fiat or crypto pair (uses cached updates).')}</div>
               </div>
               <div class="st-seg">
                 ${currencyPairs
@@ -979,12 +1008,12 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Интервал обновления метрик</div>
-                <div class="settings-row-desc">Частота обновления CPU/RAM/сети (по умолчанию 1.5 сек).</div>
+                <div class="settings-row-label">${tr('Интервал обновления метрик', 'Metrics refresh interval')}</div>
+                <div class="settings-row-desc">${tr('Частота обновления CPU/RAM/сети (по умолчанию 1.5 сек).', 'Polling rate for CPU/RAM/network (default 1.5 s).')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-metrics-interval" class="st-slider" min="1000" max="5000" step="250" value="${config.pill.metrics_interval_ms}" />
-                <span class="st-slider-val" id="val-metrics-interval">${(config.pill.metrics_interval_ms / 1000).toFixed(2)} с</span>
+                <span class="st-slider-val" id="val-metrics-interval">${(config.pill.metrics_interval_ms / 1000).toFixed(2)} ${tr('с', 's')}</span>
               </div>
             </div>
           </div>
@@ -993,15 +1022,15 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
       case 'weather':
         return `
-          <h2 class="settings-page-title">Погода (Open-Meteo)</h2>
-          <p class="settings-page-sub">Автоматическое определение города по IP или ручной выбор без API-ключей.</p>
+          <h2 class="settings-page-title">${tr('Погода (Open-Meteo)', 'Weather (Open-Meteo)')}</h2>
+          <p class="settings-page-sub">${tr('Автоматическое определение города по IP или ручной выбор без API-ключей.', 'Automatic IP geolocation or manual city lookup with no API keys.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Местоположение</div>
+            <div class="settings-card-title">${tr('Местоположение', 'Location')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Определять город автоматически по IP</div>
-                <div class="settings-row-desc">Текущий выбор: ${config.weather.auto_location ? 'Авто по IP' : escapeHtml(config.weather.manual_city || 'Не задан')}</div>
+                <div class="settings-row-label">${tr('Определять город автоматически по IP', 'Detect city automatically by IP')}</div>
+                <div class="settings-row-desc">${tr('Текущий выбор', 'Current selection')}: ${config.weather.auto_location ? tr('Авто по IP', 'Auto by IP') : escapeHtml(config.weather.manual_city || tr('Не задан', 'Not set'))}</div>
               </div>
               <button
                 type="button"
@@ -1016,7 +1045,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 id="input-st-city"
                 class="st-input"
                 value="${escapeHtml(cityQuery)}"
-                placeholder="Найти город (например, Москва, Санкт-Петербург, London)…"
+                placeholder="${tr('Найти город (например, Москва, Санкт-Петербург, London)…', 'Search city (e.g., London, New York, Berlin)…')}"
                 autocomplete="off"
               />
             </div>
@@ -1042,12 +1071,12 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Период обновления кэша</div>
-                <div class="settings-row-desc">Как часто запрашивать свежий прогноз у Open-Meteo.</div>
+                <div class="settings-row-label">${tr('Период обновления кэша', 'Cache refresh interval')}</div>
+                <div class="settings-row-desc">${tr('Как часто запрашивать свежий прогноз у Open-Meteo.', 'How often to fetch fresh forecasts from Open-Meteo.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-weather-interval" class="st-slider" min="10" max="60" step="5" value="${config.weather.refresh_interval_min}" />
-                <span class="st-slider-val" id="val-weather-interval">${config.weather.refresh_interval_min} мин</span>
+                <span class="st-slider-val" id="val-weather-interval">${config.weather.refresh_interval_min} ${tr('мин', 'min')}</span>
               </div>
             </div>
           </div>
@@ -1055,18 +1084,18 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
       case 'apps':
         return `
-          <h2 class="settings-page-title">Ярлыки и провайдеры чата</h2>
-          <p class="settings-page-sub">Быстрые приложения на «Главной», ключ Gemini API (ai.google.com) и веб-сервисы во вкладке «Чат».</p>
+          <h2 class="settings-page-title">${tr('Ярлыки и провайдеры чата', 'Shortcuts & AI Chat')}</h2>
+          <p class="settings-page-sub">${tr('Быстрые приложения на «Главной», ключ Gemini API (ai.google.com) и веб-сервисы во вкладке «Чат».', 'Quick app shortcuts, Gemini API key (ai.google.com), and web AI providers in the Chat tab.')}</p>
 
           <div class="settings-card">
             <div class="settings-row">
               <div>
                 <div class="settings-card-title">Gemini API (ai.google.com)</div>
-                <div class="settings-row-desc">Ключ для нативного стриминг-чата Gemini без открытия браузера. Хранится только локально в config.json.</div>
+                <div class="settings-row-desc">${tr('Ключ для нативного стриминг-чата Gemini без открытия браузера. Хранится только локально в config.json.', 'API key for native streaming Gemini chat without opening a browser. Stored locally in config.json.')}</div>
               </div>
               <button type="button" id="btn-st-gemini-get-key" class="st-btn">
                 ${icons.externalLink(13)}
-                <span>Получить ключ</span>
+                <span>${tr('Получить ключ', 'Get API key')}</span>
               </button>
             </div>
 
@@ -1076,32 +1105,32 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 id="input-st-gemini-key"
                 class="st-input"
                 value="${escapeHtml(config.chat.gemini_api_key || '')}"
-                placeholder="Вставьте API-ключ Google AI (AIza...)"
+                placeholder="${tr('Вставьте API-ключ Google AI (AIza...)', 'Paste Google AI API key (AIza...)')}"
                 autocomplete="off"
                 spellcheck="false"
               />
               <button type="button" id="btn-st-gemini-eye" class="st-btn">
-                ${geminiKeyVisible ? 'Скрыть' : 'Показать'}
+                ${geminiKeyVisible ? tr('Скрыть', 'Hide') : tr('Показать', 'Show')}
               </button>
-              <button type="button" id="btn-st-gemini-save" class="st-btn is-primary">Сохранить</button>
+              <button type="button" id="btn-st-gemini-save" class="st-btn is-primary">${tr('Сохранить', 'Save')}</button>
               ${
                 config.chat.gemini_api_key
-                  ? '<button type="button" id="btn-st-gemini-clear" class="st-btn is-danger">Удалить</button>'
+                  ? `<button type="button" id="btn-st-gemini-clear" class="st-btn is-danger">${tr('Удалить', 'Remove')}</button>`
                   : ''
               }
             </div>
 
             <div class="settings-row" style="margin-top:4px">
               <div class="settings-row-info">
-                <div class="settings-row-label">Модель Gemini</div>
-                <div class="settings-row-desc">Актуальные модели Gemini 4 или выберите из списка вашего ключа.</div>
+                <div class="settings-row-label">${tr('Модель Gemini', 'Gemini model')}</div>
+                <div class="settings-row-desc">${tr('Актуальные модели Gemini 4 или выберите из списка вашего ключа.', 'Latest Gemini 4 models or fetch available models for your key.')}</div>
               </div>
               <button
                 type="button"
                 id="btn-st-gemini-fetch-models"
                 class="st-btn"
                 ${geminiModelsBusy || !config.chat.gemini_api_key ? 'disabled' : ''}
-              >${geminiModelsBusy ? 'Загрузка…' : 'Загрузить с API'}</button>
+              >${geminiModelsBusy ? tr('Загрузка…', 'Loading…') : tr('Загрузить с API', 'Fetch from API')}</button>
             </div>
 
             <div class="st-presets" style="margin-top:0">
@@ -1134,26 +1163,26 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 id="input-st-gemini-model"
                 class="st-input"
                 value="${escapeHtml(config.chat.gemini_model || 'gemini-4-hydrogen')}"
-                placeholder="ID модели (например gemini-4-hydrogen)"
+                placeholder="${tr('ID модели (например gemini-4-hydrogen)', 'Model ID (e.g., gemini-4-hydrogen)')}"
                 autocomplete="off"
                 spellcheck="false"
               />
-              <button type="button" id="btn-st-gemini-model-save" class="st-btn">Задать ID</button>
+              <button type="button" id="btn-st-gemini-model-save" class="st-btn">${tr('Задать ID', 'Set ID')}</button>
             </div>
           </div>
 
           <div class="settings-card">
             <div class="settings-row">
-              <div class="settings-card-title">Ярлыки приложений (${shortcuts.length})</div>
+              <div class="settings-card-title">${tr('Ярлыки приложений', 'App shortcuts')} (${shortcuts.length})</div>
               <button type="button" id="btn-st-add-shortcut" class="st-btn is-primary">
                 ${icons.plus(13)}
-                <span>Добавить .exe / .lnk</span>
+                <span>${tr('Добавить .exe / .lnk', 'Add .exe / .lnk')}</span>
               </button>
             </div>
             <div class="st-list">
               ${
                 shortcuts.length === 0
-                  ? '<div class="settings-row-desc">Пока нет ярлыков. Добавьте через кнопку выше или перетащите файл на остров.</div>'
+                  ? `<div class="settings-row-desc">${tr('Пока нет ярлыков. Добавьте через кнопку выше или перетащите файл на остров.', 'No shortcuts yet. Add one above or drag-and-drop an app onto the island.')}</div>`
                   : shortcuts
                       .map(
                         (sc) => `
@@ -1182,8 +1211,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
           <div class="settings-card">
             <div class="settings-row">
-              <div class="settings-card-title">Провайдеры вкладки «Чат» (${config.chat.providers.length})</div>
-              <button type="button" id="btn-st-reset-chat" class="st-btn">Сбросить по умолчанию</button>
+              <div class="settings-card-title">${tr('Провайдеры вкладки «Чат»', 'Chat tab web providers')} (${config.chat.providers.length})</div>
+              <button type="button" id="btn-st-reset-chat" class="st-btn">${tr('Сбросить по умолчанию', 'Reset defaults')}</button>
             </div>
 
             <div class="st-list">
@@ -1203,7 +1232,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                         class="st-btn is-danger"
                         data-st-del-chat="${escapeHtml(p.id)}"
                         ${config.chat.providers.length <= 1 ? 'disabled' : ''}
-                        title="Удалить провайдера"
+                        title="${tr('Удалить провайдера', 'Remove provider')}"
                       >
                         ${icons.trash(13)}
                       </button>
@@ -1214,11 +1243,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             </div>
 
             <div class="st-inline-form">
-              <input type="text" id="input-st-chat-name" class="st-input" placeholder="Название (например, Claude)" />
+              <input type="text" id="input-st-chat-name" class="st-input" placeholder="${tr('Название (например, Claude)', 'Name (e.g., Claude)')}" />
               <input type="text" id="input-st-chat-url" class="st-input" placeholder="https://claude.ai/" />
               <button type="button" id="btn-st-add-chat" class="st-btn is-primary">
                 ${icons.plus(13)}
-                <span>Добавить</span>
+                <span>${tr('Добавить', 'Add')}</span>
               </button>
             </div>
           </div>
@@ -1226,15 +1255,15 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
       case 'clipboard':
         return `
-          <h2 class="settings-page-title">Буфер обмена</h2>
-          <p class="settings-page-sub">Лимит локальной истории, уведомления и фильтр менеджеров паролей.</p>
+          <h2 class="settings-page-title">${tr('Буфер обмена', 'Clipboard history')}</h2>
+          <p class="settings-page-sub">${tr('Лимит локальной истории, уведомления и фильтр менеджеров паролей.', 'Local history limit, copy badges, and password manager exclusions.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Хранение и уведомления</div>
+            <div class="settings-card-title">${tr('Хранение и уведомления', 'Storage & notifications')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Лимит записей в истории</div>
-                <div class="settings-row-desc">Старые незакреплённые записи автоматически удаляются.</div>
+                <div class="settings-row-label">${tr('Лимит записей в истории', 'History item limit')}</div>
+                <div class="settings-row-desc">${tr('Старые незакреплённые записи автоматически удаляются.', 'Older unpinned items are removed automatically.')}</div>
               </div>
               <div class="st-slider-group">
                 <input type="range" id="sl-clip-limit" class="st-slider" min="20" max="500" step="10" value="${config.clipboard.max_items}" />
@@ -1244,8 +1273,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Уведомление «Скопировано: …» в пилюле</div>
-                <div class="settings-row-desc">Показывать короткий тост при копировании нового фрагмента.</div>
+                <div class="settings-row-label">${tr('Уведомление «Скопировано: …» в пилюле', '“Copied: …” toast in pill')}</div>
+                <div class="settings-row-desc">${tr('Показывать короткий тост при копировании нового фрагмента.', 'Show a brief toast whenever something new is copied.')}</div>
               </div>
               <button
                 type="button"
@@ -1256,14 +1285,14 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">Исключённые процессы (не записывать пароли)</div>
+            <div class="settings-card-title">${tr('Исключённые процессы (не записывать пароли)', 'Excluded processes (password privacy)')}</div>
             <div class="st-tags">
               ${config.clipboard.excluded_processes
                 .map(
                   (proc) => `
                     <span class="st-tag">
                       <span>${escapeHtml(proc)}</span>
-                      <button type="button" data-st-del-proc="${escapeHtml(proc)}" title="Удалить">${icons.close(11)}</button>
+                      <button type="button" data-st-del-proc="${escapeHtml(proc)}" title="${tr('Удалить', 'Remove')}">${icons.close(11)}</button>
                     </span>
                   `,
                 )
@@ -1271,24 +1300,24 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             </div>
 
             <div class="st-inline-form">
-              <input type="text" id="input-st-proc" class="st-input" placeholder="Имя процесса, например KeePassXC.exe" />
-              <button type="button" id="btn-st-add-proc" class="st-btn is-primary">Добавить</button>
+              <input type="text" id="input-st-proc" class="st-input" placeholder="${tr('Имя процесса, например KeePassXC.exe', 'Process name, e.g., KeePassXC.exe')}" />
+              <button type="button" id="btn-st-add-proc" class="st-btn is-primary">${tr('Добавить', 'Add')}</button>
             </div>
           </div>
         `;
 
       case 'hotkeys':
         return `
-          <h2 class="settings-page-title">Глобальные горячие клавиши</h2>
-          <p class="settings-page-sub">Работают поверх любых приложений. Кликни в поле и нажми нужное сочетание.</p>
+          <h2 class="settings-page-title">${tr('Глобальные горячие клавиши', 'Global Hotkeys')}</h2>
+          <p class="settings-page-sub">${tr('Работают поверх любых приложений. Кликни в поле и нажми нужное сочетание.', 'Work globally across all apps. Click a field and press your desired key combination.')}</p>
 
           <div class="settings-card">
-            <div class="settings-card-title">Управление островом и захватом</div>
+            <div class="settings-card-title">${tr('Управление островом и захватом', 'Island & capture controls')}</div>
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Командная строка</div>
-                <div class="settings-row-desc">Поиск программ/файлов, калькулятор, валюты, таймеры и яркость.</div>
+                <div class="settings-row-label">${tr('Командная строка', 'Command palette')}</div>
+                <div class="settings-row-desc">${tr('Поиск программ/файлов, калькулятор, валюты, таймеры и яркость.', 'Search apps/files, calculator, currencies, timers, and brightness.')}</div>
               </div>
               <input
                 type="text"
@@ -1296,7 +1325,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 class="st-input st-hotkey-input"
                 value="${escapeHtml(config.command_hotkey)}"
                 readonly
-                title="Нажмите и введите комбинацию клавиш"
+                title="${tr('Нажмите и введите комбинацию клавиш', 'Click and press a key combination')}"
               />
             </div>
 
@@ -1316,8 +1345,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Показать / скрыть остров</div>
-                <div class="settings-row-desc">Быстро прячет остров с экрана или возвращает его обратно.</div>
+                <div class="settings-row-label">${tr('Показать / скрыть остров', 'Show / hide island')}</div>
+                <div class="settings-row-desc">${tr('Быстро прячет остров с экрана или возвращает его обратно.', 'Quickly hides the island from view or restores it.')}</div>
               </div>
               <input
                 type="text"
@@ -1325,7 +1354,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 class="st-input st-hotkey-input"
                 value="${escapeHtml(config.toggle_island_hotkey)}"
                 readonly
-                title="Нажмите и введите комбинацию клавиш"
+                title="${tr('Нажмите и введите комбинацию клавиш', 'Click and press a key combination')}"
               />
             </div>
 
@@ -1345,8 +1374,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Скриншот области</div>
-                <div class="settings-row-desc">Запускает оверлей выделения области с редактором разметки.</div>
+                <div class="settings-row-label">${tr('Скриншот области', 'Region screenshot')}</div>
+                <div class="settings-row-desc">${tr('Запускает оверлей выделения области с редактором разметки.', 'Opens the region capture overlay with markup editor.')}</div>
               </div>
               <input
                 type="text"
@@ -1354,7 +1383,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 class="st-input st-hotkey-input"
                 value="${escapeHtml(config.screenshot.region_hotkey)}"
                 readonly
-                title="Нажмите и введите комбинацию клавиш"
+                title="${tr('Нажмите и введите комбинацию клавиш', 'Click and press a key combination')}"
               />
             </div>
 
@@ -1374,8 +1403,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Исправить раскладку (RU↔EN)</div>
-                <div class="settings-row-desc">Переводит выделенный текст или последнее набранное слово в любом окне («ghbdtn» → «привет»).</div>
+                <div class="settings-row-label">${tr('Исправить раскладку (RU↔EN)', 'Fix keyboard layout (RU↔EN)')}</div>
+                <div class="settings-row-desc">${tr('Переводит выделенный текст или последнее набранное слово в любом окне («ghbdtn» → «привет»).', 'Converts selected text or the last typed word in any window (“ghbdtn” → “привет”).')}</div>
               </div>
               <input
                 type="text"
@@ -1383,7 +1412,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 class="st-input st-hotkey-input"
                 value="${escapeHtml(config.layout_fix_hotkey || 'Ctrl+Shift+L')}"
                 readonly
-                title="Нажмите и введите комбинацию клавиш"
+                title="${tr('Нажмите и введите комбинацию клавиш', 'Click and press a key combination')}"
               />
             </div>
 
@@ -1403,8 +1432,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">Голос в текст (диктовка)</div>
-                <div class="settings-row-desc">Запускает голосовой ввод Windows (RU/EN) прямо в текущее активное поле ввода.</div>
+                <div class="settings-row-label">${tr('Голос в текст (диктовка)', 'Voice typing (dictation)')}</div>
+                <div class="settings-row-desc">${tr('Запускает голосовой ввод Windows (RU/EN) прямо в текущее активное поле ввода.', 'Starts Windows voice typing directly in the active text field.')}</div>
               </div>
               <input
                 type="text"
@@ -1412,7 +1441,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                 class="st-input st-hotkey-input"
                 value="${escapeHtml(config.voice_hotkey || 'Ctrl+Shift+M')}"
                 readonly
-                title="Нажмите и введите комбинацию клавиш"
+                title="${tr('Нажмите и введите комбинацию клавиш', 'Click and press a key combination')}"
               />
             </div>
 
@@ -1451,12 +1480,12 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             <span class="settings-brand-dot">${icons.sparkles(15)}</span>
             <div>
               <div class="settings-brand-title">Win Island</div>
-              <div class="settings-brand-sub">Настройки</div>
+              <div class="settings-brand-sub">${tr('Настройки', 'Settings')}</div>
             </div>
           </div>
 
           <nav class="settings-nav">
-            ${SECTIONS.map(
+            ${getSections().map(
               (sec) => `
                 <button
                   type="button"
@@ -1470,7 +1499,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             ).join('')}
           </nav>
 
-          <div id="settings-toast" class="settings-toast">Сохранено</div>
+          <div id="settings-toast" class="settings-toast">${tr('Сохранено', 'Saved')}</div>
         </aside>
 
         <main class="settings-main" id="settings-main">
@@ -1503,12 +1532,30 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       return;
     }
 
+    const langBtn = target.closest<HTMLButtonElement>('[data-st-lang]');
+    if (langBtn && langBtn.dataset.stLang) {
+      const nextLang = langBtn.dataset.stLang;
+      void updateGeneralSettings({ language: nextLang })
+        .then((updated) => {
+          config = updated;
+          setLang(updated.language);
+          renderAll();
+          showToast(tr('Язык изменён: Русский', 'Language set to English'));
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
     if (target.closest('#btn-st-autostart')) {
       void updateGeneralSettings({ autostart: !config.autostart })
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(updated.autostart ? 'Автозапуск включён' : 'Автозапуск отключён');
+          showToast(
+            updated.autostart
+              ? tr('Автозапуск включён', 'Autostart enabled')
+              : tr('Автозапуск отключён', 'Autostart disabled'),
+          );
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -1518,14 +1565,14 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void toggleIslandVisible().then((hidden) => {
         islandHidden = hidden;
         renderAll();
-        showToast(hidden ? 'Остров скрыт' : 'Остров показан');
+        showToast(hidden ? tr('Остров скрыт', 'Island hidden') : tr('Остров показан', 'Island shown'));
       });
       return;
     }
 
     if (target.closest('#btn-st-recenter')) {
       void recenterIsland()
-        .then(() => showToast('Позиция пересчитана'))
+        .then(() => showToast(tr('Позиция пересчитана', 'Position recentered')))
         .catch((err) => showToast(String(err), true));
       return;
     }
@@ -1537,7 +1584,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast('Положение сброшено в центр (0, 0)');
+          showToast(tr('Положение сброшено в центр (0, 0)', 'Position reset to center (0, 0)'));
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -1552,7 +1599,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast('Привязка острова обновлена');
+          showToast(tr('Привязка острова обновлена', 'Island anchor updated'));
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -1603,7 +1650,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         } else {
           tabs.hidden_tabs.push(id);
         }
-      }, 'Видимость вкладок обновлена');
+      }, tr('Видимость вкладок обновлена', 'Tab visibility updated'));
       return;
     }
 
@@ -1618,7 +1665,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         const tmp = tabs.order[idx];
         tabs.order[idx] = tabs.order[swapIdx];
         tabs.order[swapIdx] = tmp;
-      }, 'Порядок вкладок обновлён');
+      }, tr('Порядок вкладок обновлён', 'Tab order updated'));
       return;
     }
 
@@ -1638,7 +1685,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         tabs.custom_tabs = tabs.custom_tabs.filter((c) => c.id !== delId);
         tabs.order = tabs.order.filter((id) => id !== delId);
         tabs.hidden_tabs = tabs.hidden_tabs.filter((id) => id !== delId);
-      }, 'Вкладка удалена');
+      }, tr('Вкладка удалена', 'Tab deleted'));
       return;
     }
 
@@ -1650,7 +1697,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     }
 
     if (target.closest('#btn-tb-create-tab')) {
-      const label = builderNewTabName.trim() || 'Моя вкладка';
+      const label = builderNewTabName.trim() || tr('Моя вкладка', 'My Tab');
       const newId = `custom_${Date.now().toString(36)}`;
       builderNewTabName = '';
       builderTargetTab = newId;
@@ -1662,7 +1709,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           widgets: [],
         });
         tabs.order.push(newId);
-      }, `Создана вкладка «${label}»`);
+      }, `${tr('Создана вкладка', 'Created tab')} «${label}»`);
       return;
     }
 
@@ -1680,7 +1727,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         tabs.custom_tabs = tabs.custom_tabs.map((ct) =>
           ct.id === builderTargetTab ? { ...ct, icon: nextIcon } : ct,
         );
-      }, 'Иконка вкладки обновлена');
+      }, tr('Иконка вкладки обновлена', 'Tab icon updated'));
       return;
     }
 
@@ -1690,7 +1737,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           ...w,
           settings: { ...(w.settings || {}) },
         }));
-      }, '«Главная» сброшена к стандартной');
+      }, tr('«Главная» сброшена к стандартной', 'Home tab reset to default'));
       return;
     }
 
@@ -1725,14 +1772,14 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }
 
       if (!chosenCandidate) {
-        showToast('Сетка заполнена (макс. 2×4). Удалите или сожмите один из блоков.', true);
+        showToast(tr('Сетка заполнена (макс. 2×4). Удалите или сожмите один из блоков.', 'Grid is full (max 2×4). Remove or shrink a widget.'), true);
         return;
       }
 
       const finalWidget = chosenCandidate;
       saveBuilderTabs((tabs) => {
         mutateTargetWidgets(tabs, (list) => [...list, finalWidget]);
-      }, `Добавлен блок «${meta?.label || kind}»`);
+      }, `${tr('Добавлен блок', 'Added widget')} «${meta?.label || kind}»`);
       return;
     }
 
@@ -1750,7 +1797,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         const nextCols: 1 | 2 = getWidgetCols(found) === 2 ? 1 : 2;
         const curRows = getWidgetRows(found);
         if (!canResizeWidgetInGrid(curList, wid, nextCols, curRows)) {
-          showToast('Не помещается по ширине в сетке 2×4 — освободите место', true);
+          showToast(tr('Не помещается по ширине в сетке 2×4 — освободите место', 'Does not fit width in 2×4 grid — free up space'), true);
           return;
         }
         saveBuilderTabs((tabs) => {
@@ -1782,7 +1829,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         const nextRows = Math.max(1, Math.min(4, dir === 'inc' ? curRows + 1 : curRows - 1));
         if (nextRows === curRows) return;
         if (!canResizeWidgetInGrid(curList, wid, curCols, nextRows)) {
-          showToast('Не помещается по высоте (макс. сетка 2×4)', true);
+          showToast(tr('Не помещается по высоте (макс. сетка 2×4)', 'Does not fit height (max 2×4 grid)'), true);
           return;
         }
         saveBuilderTabs((tabs) => {
@@ -1799,7 +1846,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       const wid = wgRemoveBtn.dataset.wgRemove;
       saveBuilderTabs((tabs) => {
         mutateTargetWidgets(tabs, (list) => list.filter((w) => w.id !== wid));
-      }, 'Блок удалён');
+      }, tr('Блок удалён', 'Widget removed'));
       return;
     }
 
@@ -1878,7 +1925,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
               };
             }),
           );
-        }, `Добавлен ярлык «${added.name}»`);
+        }, `${tr('Добавлен ярлык', 'Shortcut added')} «${added.name}»`);
       });
       return;
     }
@@ -1902,7 +1949,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void listMonitors().then((list) => {
         monitors = list;
         renderAll();
-        showToast(`Найдено мониторов: ${list.length}`);
+        showToast(`${tr('Найдено мониторов', 'Monitors found')}: ${list.length}`);
       });
       return;
     }
@@ -1914,7 +1961,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(nextMon ? 'Монитор острова обновлён' : 'Выбран основной монитор');
+          showToast(
+            nextMon
+              ? tr('Монитор острова обновлён', 'Target display updated')
+              : tr('Выбран основной монитор', 'Primary display selected'),
+          );
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -1925,7 +1976,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ theme: themeBtn.dataset.stTheme }).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Тема обновлена');
+        showToast(tr('Тема обновлена', 'Theme updated'));
       });
       return;
     }
@@ -1936,7 +1987,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         config = updated;
         applyAccent();
         renderAll();
-        showToast('Акцентный цвет обновлён');
+        showToast(tr('Акцентный цвет обновлён', 'Accent color updated'));
       });
       return;
     }
@@ -1945,7 +1996,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ music_pulse: !config.music_pulse }).then((updated) => {
         config = updated;
         renderAll();
-        showToast(updated.music_pulse ? 'Пульсация в такт музыке включена' : 'Пульсация отключена');
+        showToast(
+          updated.music_pulse
+            ? tr('Пульсация в такт музыке включена', 'Music pulse enabled')
+            : tr('Пульсация отключена', 'Music pulse disabled'),
+        );
       });
       return;
     }
@@ -1955,7 +2010,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ seasonal_mode: seasonalBtn.dataset.stSeasonal }).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Сезонный режим обновлён');
+        showToast(tr('Сезонный режим обновлён', 'Seasonal mode updated'));
       });
       return;
     }
@@ -1965,8 +2020,8 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ pill_skin: skinBtn.dataset.stSkin }).then((updated) => {
         config = updated;
         renderAll();
-        const found = PILL_SKINS.find((s) => s.id === updated.pill_skin);
-        showToast(`Жилец пилюли: ${found?.name ?? updated.pill_skin}`);
+        const found = getPillSkins().find((s) => s.id === updated.pill_skin);
+        showToast(`${tr('Жилец пилюли', 'Pill dweller')}: ${found?.name ?? updated.pill_skin}`);
       });
       return;
     }
@@ -1975,7 +2030,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ pill_skin_color: '' }).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Цвет жильца: Авто');
+        showToast(tr('Цвет жильца: Авто', 'Dweller color: Auto'));
       });
       return;
     }
@@ -1987,7 +2042,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         config = updated;
         renderAll();
         const rgb = hexToRgb(hex);
-        showToast(rgb ? `Цвет жильца: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : 'Цвет жильца обновлён');
+        showToast(
+          rgb
+            ? `${tr('Цвет жильца', 'Dweller color')}: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
+            : tr('Цвет жильца обновлён', 'Dweller color updated'),
+        );
       });
       return;
     }
@@ -1996,14 +2055,18 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       const codeInput = document.getElementById('input-st-skin-rgb') as HTMLInputElement | null;
       const parsed = parseColorInputToHex(codeInput?.value || '');
       if (!parsed) {
-        showToast('Введите RGB в формате 255, 140, 60 или rgb(255, 140, 60)', true);
+        showToast(tr('Введите RGB в формате 255, 140, 60 или rgb(255, 140, 60)', 'Enter RGB like 255, 140, 60 or rgb(255, 140, 60)'), true);
         return;
       }
       void updateGeneralSettings({ pill_skin_color: parsed }).then((updated) => {
         config = updated;
         renderAll();
         const rgb = hexToRgb(parsed);
-        showToast(rgb ? `Цвет жильца: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : 'Цвет жильца обновлён');
+        showToast(
+          rgb
+            ? `${tr('Цвет жильца', 'Dweller color')}: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
+            : tr('Цвет жильца обновлён', 'Dweller color updated'),
+        );
       });
       return;
     }
@@ -2015,7 +2078,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updatePillConfig(nextPill).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Пилюля обновлена');
+        showToast(tr('Пилюля обновлена', 'Pill settings updated'));
       });
       return;
     }
@@ -2026,7 +2089,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updatePillConfig(nextPill).then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Пара для пилюли: ${pillPairBtn.dataset.stPillPair}`);
+        showToast(`${tr('Пара для пилюли', 'Ticker pair')}: ${pillPairBtn.dataset.stPillPair}`);
       });
       return;
     }
@@ -2039,7 +2102,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateWeatherConfig(nextWeather).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Настройки погоды сохранены');
+        showToast(tr('Настройки погоды сохранены', 'Weather settings saved'));
       });
       return;
     }
@@ -2060,7 +2123,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         }).then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Город: ${city.name}`);
+          showToast(`${tr('Город', 'City')}: ${city.name}`);
         });
       }
       return;
@@ -2071,7 +2134,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         if (added) {
           shortcuts = await getShortcuts();
           renderAll();
-          showToast(`Добавлен ярлык: ${added.name}`);
+          showToast(`${tr('Добавлен ярлык', 'Shortcut added')}: ${added.name}`);
         }
       });
       return;
@@ -2082,7 +2145,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void removeShortcut(delScBtn.dataset.stDelShortcut).then((updated) => {
         shortcuts = updated;
         renderAll();
-        showToast('Ярлык удалён');
+        showToast(tr('Ярлык удалён', 'Shortcut removed'));
       });
       return;
     }
@@ -2114,7 +2177,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(key ? 'API-ключ Gemini сохранён' : 'API-ключ Gemini очищен');
+          showToast(key ? tr('API-ключ Gemini сохранён', 'Gemini API key saved') : tr('API-ключ Gemini очищен', 'Gemini API key cleared'));
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2128,7 +2191,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast('API-ключ Gemini удалён');
+          showToast(tr('API-ключ Gemini удалён', 'Gemini API key removed'));
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2140,7 +2203,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void geminiListModels()
         .then((models) => {
           geminiModelsList = models;
-          showToast(`Найдено моделей: ${models.length}`);
+          showToast(`${tr('Найдено моделей', 'Models found')}: ${models.length}`);
         })
         .catch((err) => showToast(String(err), true))
         .finally(() => {
@@ -2154,7 +2217,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       const inp = document.getElementById('input-st-gemini-model') as HTMLInputElement | null;
       const model = inp?.value.trim() ?? '';
       if (!model) {
-        showToast('Введите ID модели', true);
+        showToast(tr('Введите ID модели', 'Enter model ID'), true);
         return;
       }
       void updateChatConfig({
@@ -2164,7 +2227,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Модель: ${model}`);
+          showToast(`${tr('Модель', 'Model')}: ${model}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2180,7 +2243,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Модель: ${model}`);
+          showToast(`${tr('Модель', 'Model')}: ${model}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2192,7 +2255,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       const name = nameInput?.value.trim() ?? '';
       let url = urlInput?.value.trim() ?? '';
       if (!name || !url) {
-        showToast('Укажите название и URL провайдера', true);
+        showToast(tr('Укажите название и URL провайдера', 'Enter provider name and URL'), true);
         return;
       }
       if (!/^https?:\/\//i.test(url)) {
@@ -2213,7 +2276,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateChatConfig(nextChat).then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Провайдер «${name}» добавлен`);
+        showToast(`${tr('Провайдер', 'Provider')} «${name}» ${tr('добавлен', 'added')}`);
       });
       return;
     }
@@ -2235,7 +2298,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         (updated) => {
           config = updated;
           renderAll();
-          showToast('Провайдер удалён');
+          showToast(tr('Провайдер удалён', 'Provider removed'));
         },
       );
       return;
@@ -2249,7 +2312,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Провайдеры чата сброшены');
+        showToast(tr('Провайдеры чата сброшены', 'Chat providers reset'));
       });
       return;
     }
@@ -2261,7 +2324,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Настройки буфера сохранены');
+        showToast(tr('Настройки буфера сохранены', 'Clipboard settings saved'));
       });
       return;
     }
@@ -2274,7 +2337,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         (p) => p.toLowerCase() === proc.toLowerCase(),
       );
       if (exists) {
-        showToast('Процесс уже в списке', true);
+        showToast(tr('Процесс уже в списке', 'Process is already excluded'), true);
         return;
       }
       void updateClipboardConfig({
@@ -2283,7 +2346,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }).then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Исключён: ${proc}`);
+        showToast(`${tr('Исключён', 'Excluded')}: ${proc}`);
       });
       return;
     }
@@ -2297,7 +2360,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       }).then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Удалён из исключений: ${proc}`);
+        showToast(`${tr('Удалён из исключений', 'Removed exclusion')}: ${proc}`);
       });
       return;
     }
@@ -2308,7 +2371,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Хоткей командной строки: ${updated.command_hotkey}`);
+          showToast(`${tr('Хоткей командной строки', 'Command palette hotkey')}: ${updated.command_hotkey}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2320,7 +2383,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Хоткей острова: ${updated.toggle_island_hotkey}`);
+          showToast(`${tr('Хоткей острова', 'Island hotkey')}: ${updated.toggle_island_hotkey}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2332,7 +2395,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Хоткей области: ${updated.screenshot.region_hotkey}`);
+          showToast(`${tr('Хоткей области', 'Region hotkey')}: ${updated.screenshot.region_hotkey}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2344,7 +2407,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Хоткей раскладки: ${updated.layout_fix_hotkey}`);
+          showToast(`${tr('Хоткей раскладки', 'Layout hotkey')}: ${updated.layout_fix_hotkey}`);
         })
         .catch((err) => showToast(String(err), true));
       return;
@@ -2356,7 +2419,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         .then((updated) => {
           config = updated;
           renderAll();
-          showToast(`Хоткей диктовки: ${updated.voice_hotkey}`);
+          showToast(`${tr('Хоткей диктовки', 'Voice hotkey')}: ${updated.voice_hotkey}`);
         })
         .catch((err) => showToast(String(err), true));
     }
@@ -2396,22 +2459,22 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     }
     if (el.id === 'sl-expand-delay') {
       const v = document.getElementById('val-expand-delay');
-      if (v) v.textContent = `${el.value} мс`;
+      if (v) v.textContent = `${el.value} ${tr('мс', 'ms')}`;
       return;
     }
     if (el.id === 'sl-collapse-delay') {
       const v = document.getElementById('val-collapse-delay');
-      if (v) v.textContent = `${el.value} мс`;
+      if (v) v.textContent = `${el.value} ${tr('мс', 'ms')}`;
       return;
     }
     if (el.id === 'sl-metrics-interval') {
       const v = document.getElementById('val-metrics-interval');
-      if (v) v.textContent = `${(Number(el.value) / 1000).toFixed(2)} с`;
+      if (v) v.textContent = `${(Number(el.value) / 1000).toFixed(2)} ${tr('с', 's')}`;
       return;
     }
     if (el.id === 'sl-weather-interval') {
       const v = document.getElementById('val-weather-interval');
-      if (v) v.textContent = `${el.value} мин`;
+      if (v) v.textContent = `${el.value} ${tr('мин', 'min')}`;
       return;
     }
     if (el.id === 'sl-clip-limit') {
@@ -2470,7 +2533,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         island_position: { ...cur, offset_x: Number(el.value) },
       }).then((updated) => {
         config = updated;
-        showToast('Горизонтальный сдвиг применён');
+        showToast(tr('Горизонтальный сдвиг применён', 'Horizontal offset applied'));
       });
       return;
     }
@@ -2480,12 +2543,12 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         island_position: { ...cur, offset_y: Number(el.value) },
       }).then((updated) => {
         config = updated;
-        showToast('Отступ сверху применён');
+        showToast(tr('Отступ сверху применён', 'Top margin applied'));
       });
       return;
     }
     if (el.id === 'input-tb-rename-label') {
-      const nextLabel = el.value.trim() || 'Моя вкладка';
+      const nextLabel = el.value.trim() || tr('Моя вкладка', 'My Tab');
       const cur: TabsConfig = {
         order: config.tabs?.order?.length ? [...config.tabs.order] : [...DEFAULT_TABS_CONFIG.order],
         hidden_tabs: [...(config.tabs?.hidden_tabs || [])],
@@ -2497,7 +2560,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateTabsConfig(cur).then((updated) => {
         config = updated;
         renderAll();
-        showToast('Название вкладки обновлено');
+        showToast(tr('Название вкладки обновлено', 'Tab name updated'));
       });
       return;
     }
@@ -2505,7 +2568,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ accent_color: el.value }).then((updated) => {
         config = updated;
         applyAccent();
-        showToast('Акцентный цвет обновлён');
+        showToast(tr('Акцентный цвет обновлён', 'Accent color updated'));
       });
       return;
     }
@@ -2515,7 +2578,11 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         config = updated;
         renderAll();
         const rgb = hexToRgb(hex);
-        showToast(rgb ? `Цвет жильца: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : 'Цвет жильца обновлён');
+        showToast(
+          rgb
+            ? `${tr('Цвет жильца', 'Dweller color')}: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
+            : tr('Цвет жильца обновлён', 'Dweller color updated'),
+        );
       });
       return;
     }
@@ -2530,35 +2597,35 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       void updateGeneralSettings({ pill_skin_color: hex }).then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Цвет жильца: rgb(${r}, ${g}, ${b})`);
+        showToast(`${tr('Цвет жильца', 'Dweller color')}: rgb(${r}, ${g}, ${b})`);
       });
       return;
     }
     if (el.id === 'sl-pill-scale') {
       void updateGeneralSettings({ pill_scale: Number(el.value) / 100 }).then((updated) => {
         config = updated;
-        showToast('Масштаб пилюли обновлён');
+        showToast(tr('Масштаб пилюли обновлён', 'Pill scale updated'));
       });
       return;
     }
     if (el.id === 'sl-anim-speed') {
       void updateGeneralSettings({ animation_speed: Number(el.value) / 100 }).then((updated) => {
         config = updated;
-        showToast('Скорость анимаций обновлена');
+        showToast(tr('Скорость анимаций обновлена', 'Animation speed updated'));
       });
       return;
     }
     if (el.id === 'sl-expand-delay') {
       void updateGeneralSettings({ expand_delay_ms: Number(el.value) }).then((updated) => {
         config = updated;
-        showToast('Задержка раскрытия сохранена');
+        showToast(tr('Задержка раскрытия сохранена', 'Expand delay saved'));
       });
       return;
     }
     if (el.id === 'sl-collapse-delay') {
       void updateGeneralSettings({ collapse_delay_ms: Number(el.value) }).then((updated) => {
         config = updated;
-        showToast('Задержка схлопывания сохранена');
+        showToast(tr('Задержка схлопывания сохранена', 'Collapse delay saved'));
       });
       return;
     }
@@ -2568,7 +2635,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         metrics_interval_ms: Number(el.value),
       }).then((updated) => {
         config = updated;
-        showToast('Интервал метрик обновлён');
+        showToast(tr('Интервал метрик обновлён', 'Metrics interval updated'));
       });
       return;
     }
@@ -2578,7 +2645,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         refresh_interval_min: Number(el.value),
       }).then((updated) => {
         config = updated;
-        showToast('Период погоды обновлён');
+        showToast(tr('Период погоды обновлён', 'Weather interval updated'));
       });
       return;
     }
@@ -2588,7 +2655,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
         max_items: Number(el.value),
       }).then((updated) => {
         config = updated;
-        showToast(`Лимит буфера: ${updated.clipboard.max_items}`);
+        showToast(`${tr('Лимит буфера', 'History limit')}: ${updated.clipboard.max_items}`);
       });
     }
   });
@@ -2604,14 +2671,18 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       event.preventDefault();
       const parsed = parseColorInputToHex(el.value || '');
       if (!parsed) {
-        showToast('Введите RGB в формате 255, 140, 60 или rgb(255, 140, 60)', true);
+        showToast(tr('Введите RGB в формате 255, 140, 60 или rgb(255, 140, 60)', 'Enter RGB like 255, 140, 60 or rgb(255, 140, 60)'), true);
         return;
       }
       void updateGeneralSettings({ pill_skin_color: parsed }).then((updated) => {
         config = updated;
         renderAll();
         const rgb = hexToRgb(parsed);
-        showToast(rgb ? `Цвет жильца: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : 'Цвет жильца обновлён');
+        showToast(
+          rgb
+            ? `${tr('Цвет жильца', 'Dweller color')}: rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
+            : tr('Цвет жильца обновлён', 'Dweller color updated'),
+        );
       });
       return;
     }
@@ -2650,12 +2721,13 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       .then((updated) => {
         config = updated;
         renderAll();
-        showToast(`Хоткей задан: ${combo}`);
+        showToast(`${tr('Хоткей задан', 'Hotkey set')}: ${combo}`);
       })
       .catch((err) => showToast(String(err), true));
   });
 
   await listenConfigUpdated((updated) => {
+    setLang(updated.language);
     config = updated;
     applyAccent();
     renderAll(activeSection === 'weather');
@@ -2808,7 +2880,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     void updateTabsConfig(cur).then((updated) => {
       config = updated;
       renderAll();
-      showToast('Порядок блоков сохранён');
+      showToast(tr('Порядок блоков сохранён', 'Widget order saved'));
     });
   };
 
