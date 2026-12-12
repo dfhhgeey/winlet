@@ -146,10 +146,11 @@ pub fn set_screen_brightness(percent: u32) -> Result<u32, String> {
         if applied_any {
             return Ok(clamped);
         }
-        return Err(
-            "Монитор не поддерживает программное управление яркостью (проверьте DDC/CI в меню монитора)"
-                .to_string(),
-        );
+        return Err(crate::i18n::pick(
+            "Монитор не поддерживает программное управление яркостью (проверьте DDC/CI в меню монитора)",
+            "Monitor does not support software brightness control (check DDC/CI in monitor menu)",
+        )
+        .to_string());
     }
 
     #[cfg(not(windows))]

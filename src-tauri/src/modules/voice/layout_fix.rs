@@ -164,7 +164,12 @@ pub fn fix_active_window_layout(app: &AppHandle) -> Result<LayoutFixedEvent, Str
             if let Some(prev) = backup_clip {
                 let _ = write_text_to_clipboard(&prev);
             }
-            return Err("Не найден выделенный текст или слово для исправления раскладки".to_string());
+            return Err(crate::i18n::tr_app(
+                app,
+                "Не найден выделенный текст или слово для исправления раскладки",
+                "No selected text or word found to fix layout",
+            )
+            .to_string());
         }
 
         let converted = convert_layout_ru_en(&copied);
@@ -172,7 +177,12 @@ pub fn fix_active_window_layout(app: &AppHandle) -> Result<LayoutFixedEvent, Str
             if let Some(prev) = backup_clip {
                 let _ = write_text_to_clipboard(&prev);
             }
-            return Err("Текст не требует исправления раскладки".to_string());
+            return Err(crate::i18n::tr_app(
+                app,
+                "Текст не требует исправления раскладки",
+                "Text does not need keyboard layout fixing",
+            )
+            .to_string());
         }
 
         write_text_to_clipboard(&converted)?;
@@ -211,6 +221,6 @@ pub fn fix_active_window_layout(app: &AppHandle) -> Result<LayoutFixedEvent, Str
     #[cfg(not(windows))]
     {
         let _ = app;
-        Err("Доступно только в Windows".to_string())
+        Err(crate::i18n::pick("Доступно только в Windows", "Available on Windows only").to_string())
     }
 }

@@ -28,10 +28,16 @@ struct IndexedApp {
 /// Ленивый кэш индекса установленных программ (заполняется только при первом поиске)
 #[derive(Default)]
 pub struct AppIndexState {
-    apps: Mutex<Option<Vec<IndexedApp>>>,
+    apps: Mutex<Option<(bool, Vec<IndexedApp>)>>,
 }
 
-fn collect_start_menu_links(dir: &Path, depth: usize, out: &mut Vec<IndexedApp>, seen: &mut HashSet<String>) {
+fn collect_start_menu_links(
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<IndexedApp>,
+    seen: &mut HashSet<String>,
+    en: bool,
+) {
     if depth > 4 {
         return;
     }
@@ -41,7 +47,7 @@ fn collect_start_menu_links(dir: &Path, depth: usize, out: &mut Vec<IndexedApp>,
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_start_menu_links(&path, depth + 1, out, seen);
+            collect_start_menu_links(&path, depth + 1, out, seen, en);
             continue;
         }
         let ext = path
@@ -73,7 +79,7 @@ fn collect_start_menu_links(dir: &Path, depth: usize, out: &mut Vec<IndexedApp>,
             .parent()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
-            .unwrap_or("Приложение")
+            .unwrap_or(if en { "App" } else { "Приложение" })
             .to_string();
 
         out.push(IndexedApp {
@@ -81,35 +87,44 @@ fn collect_start_menu_links(dir: &Path, depth: usize, out: &mut Vec<IndexedApp>,
             name_lower: lower_stem,
             keywords_lower: parent_name.to_lowercase(),
             path: full,
-            subtitle: format!("Приложение · {parent_name}"),
+            subtitle: if en {
+                format!("App · {parent_name}")
+            } else {
+                format!("Приложение · {parent_name}")
+            },
         });
     }
 }
 
-fn build_app_index(app: &AppHandle) -> Vec<IndexedApp> {
+fn build_app_index(app: &AppHandle, en: bool) -> Vec<IndexedApp> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
 
     // 1. Встроенные системные утилиты Windows (с русскими и английскими синонимами)
-    let builtins: &[(&str, &str, &str)] = &[
-        ("Блокнот", "notepad блокнот заметки text", "notepad.exe"),
-        ("Калькулятор", "calc calculator калькулятор", "calc.exe"),
-        ("Проводник", "explorer проводник файлы папки", "explorer.exe"),
-        ("Диспетчер задач", "taskmgr task manager диспетчер задач", "taskmgr.exe"),
-        ("Параметры Windows", "settings параметры настройки windows", "ms-settings:"),
-        ("Панель управления", "control panel панель управления", "control.exe"),
-        ("PowerShell", "powershell pwsh терминал консоль", "powershell.exe"),
-        ("Командная строка (CMD)", "cmd командная строка консоль", "cmd.exe"),
-        ("Paint", "mspaint paint рисование", "mspaint.exe"),
+    let builtins: &[(&str, &str, &str, &str)] = &[
+        ("Блокнот", "Notepad", "notepad блокнот заметки text", "notepad.exe"),
+        ("Калькулятор", "Calculator", "calc calculator калькулятор", "calc.exe"),
+        ("Проводник", "File Explorer", "explorer проводник файлы папки", "explorer.exe"),
+        ("Диспетчер задач", "Task Manager", "taskmgr task manager диспетчер задач", "taskmgr.exe"),
+        ("Параметры Windows", "Windows Settings", "settings параметры настройки windows", "ms-settings:"),
+        ("Панель управления", "Control Panel", "control panel панель управления", "control.exe"),
+        ("PowerShell", "PowerShell", "powershell pwsh терминал консоль", "powershell.exe"),
+        ("Командная строка (CMD)", "Command Prompt (CMD)", "cmd командная строка консоль", "cmd.exe"),
+        ("Paint", "Paint", "mspaint paint рисование", "mspaint.exe"),
     ];
-    for (name, kw, cmd) in builtins {
+    for (ru_name, en_name, kw, cmd) in builtins {
+        let name = if en { *en_name } else { *ru_name };
         seen.insert(name.to_lowercase());
         out.push(IndexedApp {
-            name: (*name).to_string(),
+            name: name.to_string(),
             name_lower: name.to_lowercase(),
             keywords_lower: (*kw).to_string(),
             path: (*cmd).to_string(),
-            subtitle: "Системное приложение Windows".to_string(),
+            subtitle: if en {
+                "Windows System App".to_string()
+            } else {
+                "Системное приложение Windows".to_string()
+            },
         });
     }
 
@@ -124,7 +139,11 @@ fn build_app_index(app: &AppHandle) -> Vec<IndexedApp> {
                         name_lower: low,
                         keywords_lower: sc.path.to_lowercase(),
                         path: sc.path.clone(),
-                        subtitle: "Ярлык Win Island".to_string(),
+                        subtitle: if en {
+                            "Win Island Shortcut".to_string()
+                        } else {
+                            "Ярлык Win Island".to_string()
+                        },
                     });
                 }
             }
@@ -138,7 +157,7 @@ fn build_app_index(app: &AppHandle) -> Vec<IndexedApp> {
             .join("Windows")
             .join("Start Menu")
             .join("Programs");
-        collect_start_menu_links(&user_start, 0, &mut out, &mut seen);
+        collect_start_menu_links(&user_start, 0, &mut out, &mut seen, en);
     }
     if let Ok(progdata) = std::env::var("ProgramData") {
         let common_start = PathBuf::from(progdata)
@@ -146,7 +165,7 @@ fn build_app_index(app: &AppHandle) -> Vec<IndexedApp> {
             .join("Windows")
             .join("Start Menu")
             .join("Programs");
-        collect_start_menu_links(&common_start, 0, &mut out, &mut seen);
+        collect_start_menu_links(&common_start, 0, &mut out, &mut seen, en);
     }
 
     out
@@ -175,19 +194,19 @@ fn score_match(name_lower: &str, keywords_lower: &str, q: &str) -> i32 {
 }
 
 /// Быстрый ограниченный поиск файлов в основных папках пользователя (без фонового индексатора)
-fn search_user_files(q: &str, limit: usize) -> Vec<(i32, CommandSearchItem)> {
+fn search_user_files(q: &str, limit: usize, en: bool) -> Vec<(i32, CommandSearchItem)> {
     let mut roots: Vec<(&str, PathBuf)> = Vec::new();
     if let Some(d) = dirs::desktop_dir() {
-        roots.push(("Рабочий стол", d));
+        roots.push((if en { "Desktop" } else { "Рабочий стол" }, d));
     }
     if let Some(d) = dirs::document_dir() {
-        roots.push(("Документы", d));
+        roots.push((if en { "Documents" } else { "Документы" }, d));
     }
     if let Some(d) = dirs::download_dir() {
-        roots.push(("Загрузки", d));
+        roots.push((if en { "Downloads" } else { "Загрузки" }, d));
     }
     if let Some(d) = dirs::picture_dir() {
-        roots.push(("Изображения", d));
+        roots.push((if en { "Pictures" } else { "Изображения" }, d));
     }
 
     let mut matches: Vec<(i32, CommandSearchItem)> = Vec::new();
@@ -201,6 +220,7 @@ fn search_user_files(q: &str, limit: usize) -> Vec<(i32, CommandSearchItem)> {
         q: &str,
         inspected: &mut usize,
         max_inspect: usize,
+        en: bool,
         out: &mut Vec<(i32, CommandSearchItem)>,
     ) {
         if depth > 3 || *inspected >= max_inspect {
@@ -233,7 +253,13 @@ fn search_user_files(q: &str, limit: usize) -> Vec<(i32, CommandSearchItem)> {
                         name,
                         path: path.to_string_lossy().to_string(),
                         subtitle: if is_dir {
-                            format!("Папка · {root_label}")
+                            if en {
+                                format!("Folder · {root_label}")
+                            } else {
+                                format!("Папка · {root_label}")
+                            }
+                        } else if en {
+                            format!("File · {root_label}")
                         } else {
                             format!("Файл · {root_label}")
                         },
@@ -241,13 +267,13 @@ fn search_user_files(q: &str, limit: usize) -> Vec<(i32, CommandSearchItem)> {
                 ));
             }
             if path.is_dir() && depth < 3 {
-                walk(&path, root_label, depth + 1, q, inspected, max_inspect, out);
+                walk(&path, root_label, depth + 1, q, inspected, max_inspect, en, out);
             }
         }
     }
 
     for (label, root) in roots {
-        walk(&root, label, 0, q, &mut inspected, max_inspect, &mut matches);
+        walk(&root, label, 0, q, &mut inspected, max_inspect, en, &mut matches);
     }
 
     matches.sort_by(|a, b| b.0.cmp(&a.0));
@@ -257,6 +283,7 @@ fn search_user_files(q: &str, limit: usize) -> Vec<(i32, CommandSearchItem)> {
 
 /// Выполняет поиск программ и файлов по строке запроса
 pub fn search_apps_and_files(app: &AppHandle, raw_query: &str) -> Vec<CommandSearchItem> {
+    let en = crate::i18n::app_is_en(app);
     let trimmed = raw_query.trim();
     if trimmed.is_empty() {
         return Vec::new();
@@ -281,12 +308,19 @@ pub fn search_apps_and_files(app: &AppHandle, raw_query: &str) -> Vec<CommandSea
     if !files_only {
         let apps: Vec<IndexedApp> = if let Some(state) = app.try_state::<AppIndexState>() {
             let mut guard = state.apps.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.is_none() {
-                *guard = Some(build_app_index(app));
+            let need_rebuild = match guard.as_ref() {
+                Some((cached_en, _)) => *cached_en != en,
+                None => true,
+            };
+            if need_rebuild {
+                *guard = Some((en, build_app_index(app, en)));
             }
-            guard.clone().unwrap_or_default()
+            guard
+                .as_ref()
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
         } else {
-            build_app_index(app)
+            build_app_index(app, en)
         };
 
         for item in apps {
@@ -306,7 +340,7 @@ pub fn search_apps_and_files(app: &AppHandle, raw_query: &str) -> Vec<CommandSea
     }
 
     if files_only || effective_q.chars().count() >= 2 {
-        ranked.extend(search_user_files(&effective_q, if files_only { 10 } else { 6 }));
+        ranked.extend(search_user_files(&effective_q, if files_only { 10 } else { 6 }, en));
     }
 
     ranked.sort_by(|a, b| b.0.cmp(&a.0));

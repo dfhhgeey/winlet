@@ -135,7 +135,11 @@ pub async fn open_overlay_async(app: AppHandle, tool: String) -> Result<(), Stri
         .build()
         .map_err(|e| {
             cleanup_overlay_state(&app);
-            format!("Не удалось создать окно оверлея: {e}")
+            if crate::i18n::app_is_en(&app) {
+                format!("Failed to create overlay window: {e}")
+            } else {
+                format!("Не удалось создать окно оверлея: {e}")
+            }
         })?;
 
     #[cfg(windows)]
@@ -213,14 +217,22 @@ pub async fn close_screenshot_overlay(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn get_overlay_metadata(state: State<'_, ScreenshotState>) -> Result<OverlayMetadata, String> {
+pub fn get_overlay_metadata(
+    app: AppHandle,
+    state: State<'_, ScreenshotState>,
+) -> Result<OverlayMetadata, String> {
     let guard = state
         .screen
         .lock()
         .map_err(|_| "Failed to lock screenshot state".to_string())?;
-    let screen = guard
-        .as_ref()
-        .ok_or_else(|| "Снимок экрана уже очищен".to_string())?;
+    let screen = guard.as_ref().ok_or_else(|| {
+        crate::i18n::tr_app(
+            &app,
+            "Снимок экрана уже очищен",
+            "Screenshot buffer has already been cleared",
+        )
+        .to_string()
+    })?;
     Ok(OverlayMetadata {
         vx: screen.vx,
         vy: screen.vy,
@@ -230,14 +242,17 @@ pub fn get_overlay_metadata(state: State<'_, ScreenshotState>) -> Result<Overlay
 }
 
 #[tauri::command]
-pub fn get_overlay_screenshot(state: State<'_, ScreenshotState>) -> Result<Response, String> {
+pub fn get_overlay_screenshot(
+    app: AppHandle,
+    state: State<'_, ScreenshotState>,
+) -> Result<Response, String> {
     let guard = state
         .screen
         .lock()
         .map_err(|_| "Failed to lock screenshot state".to_string())?;
-    let screen = guard
-        .as_ref()
-        .ok_or_else(|| "Снимок экрана отсутствует".to_string())?;
+    let screen = guard.as_ref().ok_or_else(|| {
+        crate::i18n::tr_app(&app, "Снимок экрана отсутствует", "Screenshot is missing").to_string()
+    })?;
     Ok(Response::new(screen.png_bytes.clone()))
 }
 
@@ -270,10 +285,15 @@ pub async fn complete_screenshot_region(
         .trim()
         .to_string();
 
+    let en = crate::i18n::app_is_en(&app);
     let png_bytes = tauri::async_runtime::spawn_blocking(move || {
-        BASE64
-            .decode(clean_b64)
-            .map_err(|e| format!("Некорректный PNG от редактора: {e}"))
+        BASE64.decode(clean_b64).map_err(|e| {
+            if en {
+                format!("Invalid PNG from editor: {e}")
+            } else {
+                format!("Некорректный PNG от редактора: {e}")
+            }
+        })
     })
     .await
     .map_err(|e| format!("PNG decode task failed: {e}"))??;
@@ -293,7 +313,12 @@ pub async fn complete_screenshot_region(
             let _ = app.emit(
                 "island:screenshot-toast",
                 ScreenshotToastPayload {
-                    title: "Скриншот скопирован".to_string(),
+                    title: if en {
+                        "Screenshot copied"
+                    } else {
+                        "Скриншот скопирован"
+                    }
+                    .to_string(),
                     subtitle: Some(format!("{w} × {h} px")),
                     open_path: None,
                 },
@@ -314,7 +339,12 @@ pub async fn complete_screenshot_region(
             let _ = app.emit(
                 "island:screenshot-toast",
                 ScreenshotToastPayload {
-                    title: "Отправлено в буфер острова".to_string(),
+                    title: if en {
+                        "Saved to Island clipboard"
+                    } else {
+                        "Отправлено в буфер острова"
+                    }
+                    .to_string(),
                     subtitle: Some(format!("{w} × {h} px")),
                     open_path: None,
                 },
@@ -339,7 +369,12 @@ pub async fn complete_screenshot_region(
             let _ = app.emit(
                 "island:screenshot-toast",
                 ScreenshotToastPayload {
-                    title: "Скриншот сохранён".to_string(),
+                    title: if en {
+                        "Screenshot saved"
+                    } else {
+                        "Скриншот сохранён"
+                    }
+                    .to_string(),
                     subtitle: Some(file_name),
                     open_path: Some(saved_path),
                 },
@@ -377,7 +412,11 @@ pub async fn complete_screenshot_region(
                     .build()
                     .map_err(|e| {
                         remove_pin_image(&app, &label);
-                        format!("Не удалось создать окно закрепления: {e}")
+                        if en {
+                            format!("Failed to create pin window: {e}")
+                        } else {
+                            format!("Не удалось создать окно закрепления: {e}")
+                        }
                     })?;
 
             #[cfg(windows)]
@@ -416,7 +455,11 @@ pub async fn complete_screenshot_region(
             let _ = app.emit("island:force-collapse", ());
             yield_for_island_event_ms(25).await;
             close_overlay_and_restore(&app);
-            return Err(format!("Неизвестное действие скриншота: {action}"));
+            return Err(if en {
+                format!("Unknown screenshot action: {action}")
+            } else {
+                format!("Неизвестное действие скриншота: {action}")
+            });
         }
     }
 
@@ -424,14 +467,23 @@ pub async fn complete_screenshot_region(
 }
 
 #[tauri::command]
-pub fn get_pinned_image(state: State<'_, PinImageState>, id: String) -> Result<Response, String> {
+pub fn get_pinned_image(
+    app: AppHandle,
+    state: State<'_, PinImageState>,
+    id: String,
+) -> Result<Response, String> {
     let guard = state
         .images
         .lock()
         .map_err(|_| "Failed to lock pin state".to_string())?;
-    let bytes = guard
-        .get(&id)
-        .ok_or_else(|| "Закреплённое изображение не найдено".to_string())?;
+    let bytes = guard.get(&id).ok_or_else(|| {
+        crate::i18n::tr_app(
+            &app,
+            "Закреплённое изображение не найдено",
+            "Pinned image not found",
+        )
+        .to_string()
+    })?;
     Ok(Response::new(bytes.clone()))
 }
 
@@ -457,9 +509,10 @@ pub async fn run_ocr_selection(
             .screen
             .lock()
             .map_err(|_| "Failed to lock screenshot state".to_string())?;
-        let screen = guard
-            .take()
-            .ok_or_else(|| "Снимок экрана отсутствует".to_string())?;
+        let screen = guard.take().ok_or_else(|| {
+            crate::i18n::tr_app(&app, "Снимок экрана отсутствует", "Screenshot is missing")
+                .to_string()
+        })?;
         crop_rgba(&screen, x, y, w, h)?
     };
 
@@ -524,9 +577,10 @@ pub async fn run_qr_selection(
             .screen
             .lock()
             .map_err(|_| "Failed to lock screenshot state".to_string())?;
-        let screen = guard
-            .take()
-            .ok_or_else(|| "Снимок экрана отсутствует".to_string())?;
+        let screen = guard.take().ok_or_else(|| {
+            crate::i18n::tr_app(&app, "Снимок экрана отсутствует", "Screenshot is missing")
+                .to_string()
+        })?;
         if let Some([rx, ry, rw, rh]) = region {
             if rw > 4 && rh > 4 {
                 crop_rgba(&screen, rx, ry, rw as u32, rh as u32)?
@@ -589,7 +643,7 @@ pub async fn complete_color_picker(app: AppHandle, r: u8, g: u8, b: u8) -> Resul
 pub async fn open_external_target(target: String) -> Result<(), String> {
     let trimmed = target.trim().to_string();
     if trimmed.is_empty() {
-        return Err("Пустой адрес".to_string());
+        return Err(crate::i18n::pick("Пустой адрес", "Empty URL or path").to_string());
     }
     let normalized = if !Path::new(&trimmed).exists()
         && !trimmed.contains("://")

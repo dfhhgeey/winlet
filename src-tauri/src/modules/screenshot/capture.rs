@@ -239,7 +239,7 @@ pub fn crop_rgba(
     let ch = h.min(screen.height.saturating_sub(sy));
 
     if cw == 0 || ch == 0 {
-        return Err("Выделена пустая область".to_string());
+        return Err(crate::i18n::pick("Выделена пустая область", "Selected region is empty").to_string());
     }
 
     let mut out = vec![0u8; (cw as usize) * (ch as usize) * 4];
@@ -283,8 +283,13 @@ pub fn save_png_to_pictures_island(png_bytes: &[u8]) -> Result<String, String> {
         .or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
         .unwrap_or_else(|| PathBuf::from("."));
     let target_dir = base_pictures.join("Island");
-    fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("Не удалось создать папку Pictures\\Island: {e}"))?;
+    fs::create_dir_all(&target_dir).map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Failed to create Pictures\\Island folder: {e}")
+        } else {
+            format!("Не удалось создать папку Pictures\\Island: {e}")
+        }
+    })?;
 
     #[cfg(windows)]
     let (y, mo, d, h, mi, s, ms) = unsafe {
@@ -311,6 +316,12 @@ pub fn save_png_to_pictures_island(png_bytes: &[u8]) -> Result<String, String> {
         ));
     }
 
-    fs::write(&path, png_bytes).map_err(|e| format!("Не удалось сохранить PNG: {e}"))?;
+    fs::write(&path, png_bytes).map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Failed to save PNG: {e}")
+        } else {
+            format!("Не удалось сохранить PNG: {e}")
+        }
+    })?;
     Ok(path.to_string_lossy().to_string())
 }

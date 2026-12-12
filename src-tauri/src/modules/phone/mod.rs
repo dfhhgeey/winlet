@@ -184,7 +184,7 @@ fn generate_session_token() -> String {
 
 /// Строит чистый векторный SVG QR-кода без внешних зависимостей
 fn render_qr_svg(content: &str) -> Result<String, String> {
-    let code = QrCode::new(content.as_bytes()).map_err(|e| format!("Ошибка QR-кода: {e}"))?;
+    let code = QrCode::new(content.as_bytes()).map_err(|e| format!("QR error: {e}"))?;
     let width = code.width();
     let quiet = 2usize;
     let total = width + quiet * 2;
@@ -250,12 +250,25 @@ pub async fn start_phone_server(app: AppHandle) -> Result<PhoneStatusPayload, St
         }
     }
 
+    let en = crate::i18n::app_is_en(&app);
     let listener = TcpListener::bind("0.0.0.0:17824")
         .or_else(|_| TcpListener::bind("0.0.0.0:0"))
-        .map_err(|e| format!("Не удалось открыть порт локального сервера: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Failed to open local server port: {e}")
+            } else {
+                format!("Не удалось открыть порт локального сервера: {e}")
+            }
+        })?;
     let port = listener
         .local_addr()
-        .map_err(|e| format!("Ошибка адреса сервера: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Server address error: {e}")
+            } else {
+                format!("Ошибка адреса сервера: {e}")
+            }
+        })?
         .port();
 
     let lan_ip = detect_lan_ipv4();
@@ -345,9 +358,15 @@ fn make_pc_file_item(path_str: &str) -> Option<PhoneTransferItem> {
 
 #[tauri::command]
 pub fn phone_share_text(app: AppHandle, text: String) -> Result<Vec<PhoneTransferItem>, String> {
+    let en = crate::i18n::app_is_en(&app);
     let trimmed = text.trim().to_string();
     if trimmed.is_empty() {
-        return Err("Введите текст или ссылку".to_string());
+        return Err(if en {
+            "Enter text or link"
+        } else {
+            "Введите текст или ссылку"
+        }
+        .to_string());
     }
     let is_link = is_probable_url(&trimmed);
     let ms = SystemTime::now()
@@ -359,9 +378,9 @@ pub fn phone_share_text(app: AppHandle, text: String) -> Result<Vec<PhoneTransfe
         direction: "from_pc".to_string(),
         kind: if is_link { "link" } else { "text" }.to_string(),
         name: if is_link {
-            "Ссылка с ПК".to_string()
+            if en { "Link from PC" } else { "Ссылка с ПК" }.to_string()
         } else {
-            "Текст с ПК".to_string()
+            if en { "Text from PC" } else { "Текст с ПК" }.to_string()
         },
         text: Some(trimmed.clone()),
         file_path: None,
@@ -373,20 +392,35 @@ pub fn phone_share_text(app: AppHandle, text: String) -> Result<Vec<PhoneTransfe
 
 #[tauri::command]
 pub fn phone_share_clipboard(app: AppHandle) -> Result<Vec<PhoneTransferItem>, String> {
+    let en = crate::i18n::app_is_en(&app);
     let text = read_clipboard_text_now()
         .ok()
         .flatten()
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-        .ok_or_else(|| "В буфере обмена нет текста или ссылки".to_string())?;
+        .ok_or_else(|| {
+            if en {
+                "Clipboard has no text or link"
+            } else {
+                "В буфере обмена нет текста или ссылки"
+            }
+            .to_string()
+        })?;
     phone_share_text(app, text)
 }
 
 #[tauri::command]
 pub async fn phone_pick_and_share_files(app: AppHandle) -> Result<Vec<PhoneTransferItem>, String> {
+    let en = crate::i18n::app_is_en(&app);
     let paths = tauri::async_runtime::spawn_blocking(pick_multiple_files_dialog)
         .await
-        .map_err(|e| format!("Ошибка диалога выбора файлов: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("File picker error: {e}")
+            } else {
+                format!("Ошибка диалога выбора файлов: {e}")
+            }
+        })?;
     let mut new_items = Vec::new();
     for p in paths {
         if let Some(it) = make_pc_file_item(&p) {
@@ -402,6 +436,7 @@ pub async fn phone_pick_and_share_files(app: AppHandle) -> Result<Vec<PhoneTrans
 
 #[tauri::command]
 pub fn phone_share_from_shelf(app: AppHandle) -> Result<Vec<PhoneTransferItem>, String> {
+    let en = crate::i18n::app_is_en(&app);
     let shelf_paths: Vec<String> = app
         .state::<ShelfState>()
         .items
@@ -421,7 +456,12 @@ pub fn phone_share_from_shelf(app: AppHandle) -> Result<Vec<PhoneTransferItem>, 
         }
     }
     if new_items.is_empty() {
-        return Err("На Полке нет файлов для отправки".to_string());
+        return Err(if en {
+            "No files on the Shelf to send"
+        } else {
+            "На Полке нет файлов для отправки"
+        }
+        .to_string());
     }
     Ok(append_pc_items(&app, new_items))
 }
@@ -466,7 +506,14 @@ pub async fn phone_open_receive_dir(app: AppHandle) -> Result<(), String> {
     let dir = app.state::<PhoneBridgeState>().receive_dir.clone();
     let _ = fs::create_dir_all(&dir);
     let dir_str = dir.to_string_lossy().to_string();
+    let en = crate::i18n::app_is_en(&app);
     tauri::async_runtime::spawn_blocking(move || open_shell_item(&dir_str))
         .await
-        .map_err(|e| format!("Не удалось открыть папку: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Failed to open folder: {e}")
+            } else {
+                format!("Не удалось открыть папку: {e}")
+            }
+        })?
 }

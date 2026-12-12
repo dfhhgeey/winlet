@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { PhoneStatusPayload, PhoneTransferItem } from '../../core/types';
 import { icons } from '../../ui/icons';
 
@@ -17,11 +18,11 @@ function escapeHtml(value: string): string {
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024) return `${bytes} ${tr('Б', 'B')}`;
   const kb = bytes / 1024;
-  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} КБ`;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} ${tr('КБ', 'KB')}`;
   const mb = kb / 1024;
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} МБ`;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} ${tr('МБ', 'MB')}`;
 }
 
 function itemKindIcon(kind: PhoneTransferItem['kind']): string {
@@ -44,12 +45,12 @@ export function renderPhoneTab(ui: PhoneUiState): string {
   const qrBlock =
     status.running && status.qr_svg
       ? `
-        <div class="phone-qr-card" title="Наведите камеру телефона для подключения">
+        <div class="phone-qr-card" title="${tr('Наведите камеру телефона для подключения', 'Point your phone camera to connect')}">
           ${status.qr_svg}
         </div>
         <div class="phone-url-row">
           <span class="phone-url-text" title="${escapeHtml(status.url ?? '')}">${escapeHtml(`${status.lan_ip}:${status.port}`)}</span>
-          <button type="button" class="phone-mini-btn" id="btn-phone-copy-url" title="Копировать адрес ссылки">
+          <button type="button" class="phone-mini-btn" id="btn-phone-copy-url" title="${tr('Копировать адрес ссылки', 'Copy link URL')}">
             ${icons.copy(12)}
           </button>
         </div>
@@ -57,7 +58,7 @@ export function renderPhoneTab(ui: PhoneUiState): string {
       : `
         <div class="phone-qr-placeholder">
           <div class="phone-qr-icon">${icons.qr(36)}</div>
-          <div class="phone-qr-hint">Нажмите «Запустить», чтобы показать QR-код для телефона</div>
+          <div class="phone-qr-hint">${tr('Нажмите «Запустить», чтобы показать QR-код для телефона', 'Click "Start server" to show the QR code for your phone')}</div>
         </div>
       `;
 
@@ -65,37 +66,37 @@ export function renderPhoneTab(ui: PhoneUiState): string {
     items.length === 0
       ? `
         <div class="phone-feed-empty">
-          <span>Лента обмена пуста</span>
-          <small>Отправьте файл, фото или текст с ПК или отсканируйте QR-код с телефона</small>
+          <span>${tr('Лента обмена пуста', 'Transfer feed is empty')}</span>
+          <small>${tr('Отправьте файл, фото или текст с ПК или отсканируйте QR-код с телефона', 'Send a file, photo, or text from your PC or scan the QR code from your phone')}</small>
         </div>
       `
       : items
           .map((it) => {
             const isPc = it.direction === 'from_pc';
-            const dirLabel = isPc ? 'ПК → Телефон' : 'Телефон → ПК';
+            const dirLabel = isPc ? tr('ПК → Телефон', 'PC → Phone') : tr('Телефон → ПК', 'Phone → PC');
             const sizeStr = formatBytes(it.size_bytes);
             const mainText = it.kind === 'text' || it.kind === 'link' ? it.text ?? it.name : it.name;
 
             const actionBtns: string[] = [];
             if (it.kind === 'text' || it.kind === 'link') {
               actionBtns.push(
-                `<button type="button" class="phone-item-btn" data-phone-copy-text="${escapeHtml(it.text ?? '')}" title="Копировать в буфер">${icons.copy(12)}</button>`,
+                `<button type="button" class="phone-item-btn" data-phone-copy-text="${escapeHtml(it.text ?? '')}" title="${tr('Копировать в буфер', 'Copy to clipboard')}">${icons.copy(12)}</button>`,
               );
               if (it.kind === 'link' && it.text) {
                 actionBtns.push(
-                  `<button type="button" class="phone-item-btn" data-phone-open="${escapeHtml(it.text)}" title="Открыть ссылку">${icons.externalLink(12)}</button>`,
+                  `<button type="button" class="phone-item-btn" data-phone-open="${escapeHtml(it.text)}" title="${tr('Открыть ссылку', 'Open link')}">${icons.externalLink(12)}</button>`,
                 );
               }
             } else if (it.file_path) {
               actionBtns.push(
-                `<button type="button" class="phone-item-btn" data-phone-open="${escapeHtml(it.file_path)}" title="Открыть файл">${icons.externalLink(12)}</button>`,
+                `<button type="button" class="phone-item-btn" data-phone-open="${escapeHtml(it.file_path)}" title="${tr('Открыть файл', 'Open file')}">${icons.externalLink(12)}</button>`,
               );
               actionBtns.push(
-                `<button type="button" class="phone-item-btn" data-phone-reveal="${escapeHtml(it.file_path)}" title="Показать в папке">${icons.folderOpen(12)}</button>`,
+                `<button type="button" class="phone-item-btn" data-phone-reveal="${escapeHtml(it.file_path)}" title="${tr('Показать в папке', 'Show in folder')}">${icons.folderOpen(12)}</button>`,
               );
             }
             actionBtns.push(
-              `<button type="button" class="phone-item-btn is-del" data-phone-remove="${escapeHtml(it.id)}" title="Убрать из ленты">${icons.close(12)}</button>`,
+              `<button type="button" class="phone-item-btn is-del" data-phone-remove="${escapeHtml(it.id)}" title="${tr('Убрать из ленты', 'Remove from feed')}">${icons.close(12)}</button>`,
             );
 
             return `
@@ -123,10 +124,10 @@ export function renderPhoneTab(ui: PhoneUiState): string {
           <div class="phone-panel-head">
             <span class="phone-panel-title">
               ${icons.smartphone(13)}
-              <span>Подключение</span>
+              <span>${tr('Подключение', 'Connection')}</span>
             </span>
             <span class="phone-srv-badge ${status.running ? 'is-online' : ''}">
-              ${status.running ? 'В сети' : 'Выкл'}
+              ${status.running ? tr('В сети', 'Online') : tr('Выкл', 'Off')}
             </span>
           </div>
 
@@ -140,18 +141,18 @@ export function renderPhoneTab(ui: PhoneUiState): string {
               ${busy ? 'disabled' : ''}
             >
               ${busy ? icons.loader(13) : icons.power(13)}
-              <span>${status.running ? 'Остановить' : 'Запустить сервер'}</span>
+              <span>${status.running ? tr('Остановить', 'Stop') : tr('Запустить сервер', 'Start server')}</span>
             </button>
             <button
               type="button"
               id="btn-phone-open-dir"
               class="phone-mini-btn"
-              title="Открыть папку приёма (${escapeHtml(status.receive_dir)})"
+              title="${tr('Открыть папку приёма', 'Open downloads folder')} (${escapeHtml(status.receive_dir)})"
             >
               ${icons.folderOpen(13)}
             </button>
           </div>
-          <div class="phone-lan-note">ПК и телефон в одной Wi-Fi сети</div>
+          <div class="phone-lan-note">${tr('ПК и телефон в одной Wi-Fi сети', 'PC and phone on the same Wi-Fi network')}</div>
         </div>
       </div>
 
@@ -160,19 +161,19 @@ export function renderPhoneTab(ui: PhoneUiState): string {
           <div class="phone-quick-btns">
             <button type="button" class="phone-chip-btn is-primary" id="btn-phone-send-files">
               ${icons.upload(12)}
-              <span>Файлы / фото</span>
+              <span>${tr('Файлы / фото', 'Files / photos')}</span>
             </button>
-            <button type="button" class="phone-chip-btn" id="btn-phone-send-clip" title="Отправить текст или ссылку из буфера обмена">
+            <button type="button" class="phone-chip-btn" id="btn-phone-send-clip" title="${tr('Отправить текст или ссылку из буфера обмена', 'Send text or link from clipboard')}">
               ${icons.clipboardPaste(12)}
-              <span>Из буфера</span>
+              <span>${tr('Из буфера', 'From clipboard')}</span>
             </button>
-            <button type="button" class="phone-chip-btn" id="btn-phone-send-shelf" title="Отправить все файлы с Полки">
+            <button type="button" class="phone-chip-btn" id="btn-phone-send-shelf" title="${tr('Отправить все файлы с Полки', 'Send all files from Shelf')}">
               ${icons.shelf(12)}
-              <span>С Полки</span>
+              <span>${tr('С Полки', 'From Shelf')}</span>
             </button>
             ${
               items.length > 0
-                ? `<button type="button" class="phone-chip-btn is-clear" id="btn-phone-clear" title="Очистить ленту">${icons.trash(12)}</button>`
+                ? `<button type="button" class="phone-chip-btn is-clear" id="btn-phone-clear" title="${tr('Очистить ленту', 'Clear feed')}">${icons.trash(12)}</button>`
                 : ''
             }
           </div>
@@ -183,10 +184,10 @@ export function renderPhoneTab(ui: PhoneUiState): string {
               id="phone-text-input"
               class="phone-text-input"
               value="${escapeHtml(draftText)}"
-              placeholder="Отправить текст или ссылку на телефон…"
+              placeholder="${tr('Отправить текст или ссылку на телефон…', 'Send text or link to phone…')}"
               autocomplete="off"
             />
-            <button type="button" class="phone-send-btn" id="btn-phone-send-text" title="Отправить на телефон">
+            <button type="button" class="phone-send-btn" id="btn-phone-send-text" title="${tr('Отправить на телефон', 'Send to phone')}">
               ${icons.send(13)}
             </button>
           </div>

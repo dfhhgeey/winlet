@@ -122,8 +122,11 @@ fn build_monitor_id(mon: &tauri::Monitor, idx: usize) -> String {
 fn format_monitor_label(mon: &tauri::Monitor, idx: usize, is_primary: bool) -> String {
     let size = mon.size();
     let dpi_pct = (mon.scale_factor() * 100.0).round() as u32;
+    let en = crate::i18n::runtime_is_en();
     let prefix = if is_primary {
-        "Основной".to_string()
+        if en { "Primary" } else { "Основной" }.to_string()
+    } else if en {
+        format!("Monitor {}", idx + 1)
     } else {
         format!("Монитор {}", idx + 1)
     };

@@ -95,7 +95,7 @@ fn prettify_exe_stem(stem: &str) -> String {
         "firefox" => "Firefox".to_string(),
         "opera" => "Opera".to_string(),
         "brave" => "Brave".to_string(),
-        "browser" => "Яндекс Браузер".to_string(),
+        "browser" => crate::i18n::pick("Яндекс Браузер", "Yandex Browser").to_string(),
         "discord" => "Discord".to_string(),
         "telegram" => "Telegram".to_string(),
         "obs64" | "obs32" => "OBS Studio".to_string(),
@@ -486,7 +486,7 @@ pub fn read_privacy_status() -> PrivacyIndicator {
 
         // 3. Резервная аппаратная проверка камеры (PowerDeviceD0), если реестр не обновился
         if cam_apps.is_empty() && is_any_camera_powered_d0() {
-            cam_apps.push("Камера".to_string());
+            cam_apps.push(crate::i18n::pick("Камера", "Camera").to_string());
         }
 
         PrivacyIndicator {

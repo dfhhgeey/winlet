@@ -85,11 +85,18 @@ pub fn trigger_windows_voice_typing(app: &AppHandle, restore_prev_window: bool) 
 /// Tauri-команда: включить голосовой ввод Windows (Win+H) в активном окне или редакторе «Текст»
 #[tauri::command]
 pub async fn start_voice_typing(app: AppHandle, restore_prev_window: bool) -> Result<(), String> {
+    let en = crate::i18n::app_is_en(&app);
     tauri::async_runtime::spawn_blocking(move || {
         trigger_windows_voice_typing(&app, restore_prev_window);
     })
     .await
-    .map_err(|e| format!("Ошибка запуска голосового ввода: {e}"))
+    .map_err(|e| {
+        if en {
+            format!("Failed to start voice typing: {e}")
+        } else {
+            format!("Ошибка запуска голосового ввода: {e}")
+        }
+    })
 }
 
 /// Tauri-команда: исправить раскладку выделенного текста или последнего слова в предыдущем окне
@@ -98,6 +105,7 @@ pub async fn fix_selection_layout(
     app: AppHandle,
     restore_prev_window: bool,
 ) -> Result<LayoutFixedEvent, String> {
+    let en = crate::i18n::app_is_en(&app);
     tauri::async_runtime::spawn_blocking(move || {
         if restore_prev_window {
             if let Some(win) = app.get_webview_window("island") {
@@ -108,5 +116,11 @@ pub async fn fix_selection_layout(
         fix_active_window_layout(&app)
     })
     .await
-    .map_err(|e| format!("Ошибка исправления раскладки: {e}"))?
+    .map_err(|e| {
+        if en {
+            format!("Layout fix error: {e}")
+        } else {
+            format!("Ошибка исправления раскладки: {e}")
+        }
+    })?
 }

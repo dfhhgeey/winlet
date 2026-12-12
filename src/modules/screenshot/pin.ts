@@ -1,6 +1,7 @@
 import './overlay.css';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { closePinWindow, getPinnedImage } from '../../core/ipc';
+import { setLang, tr } from '../../core/i18n';
+import { closePinWindow, getConfig, getPinnedImage } from '../../core/ipc';
 
 // Загружает закреплённый поверх всех окон фрагмент скриншота
 export async function bootstrapPinWindow(id: string | null): Promise<void> {
@@ -12,7 +13,8 @@ export async function bootstrapPinWindow(id: string | null): Promise<void> {
 
   let imgUrl = '';
   try {
-    const buf = await getPinnedImage(id);
+    const [buf, cfg] = await Promise.all([getPinnedImage(id), getConfig().catch(() => null)]);
+    if (cfg?.language) setLang(cfg.language);
     imgUrl = URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
   } catch (err) {
     console.error('Failed to load pinned image:', err);
@@ -23,7 +25,7 @@ export async function bootstrapPinWindow(id: string | null): Promise<void> {
   app.innerHTML = `
     <div class="pin-root" id="pin-root">
       <img class="pin-image" src="${imgUrl}" alt="" />
-      <div class="pin-tip">Потяни · Клик закрыть</div>
+      <div class="pin-tip">${tr('Потяни · Клик закрыть', 'Drag · Click to close')}</div>
     </div>
   `;
 

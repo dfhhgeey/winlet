@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { NoteItem, NotesData, TimerEntry } from '../../core/types';
 import { icons } from '../../ui/icons';
 import { formatRecDuration } from '../stats';
@@ -112,7 +113,7 @@ export function renderNotesTab(
       class="notes-folder-pill ${ui.activeFolderId === 'all' ? 'is-active' : ''}"
       data-note-folder="all"
     >
-      Все (${data.notes.length})
+      ${tr('Все', 'All')} (${data.notes.length})
     </button>
     ${data.folders
       .map((f) => {
@@ -123,7 +124,7 @@ export function renderNotesTab(
             type="button"
             class="notes-folder-pill ${ui.activeFolderId === f.id ? 'is-active' : ''}"
             data-note-folder="${escapeHtml(f.id)}"
-            title="${canDel ? 'ПКМ — удалить папку' : f.name}"
+            title="${canDel ? tr('ПКМ — удалить папку', 'Right-click to delete folder') : escapeHtml(f.name)}"
           >
             <span>${escapeHtml(f.name)}</span>
             <span class="notes-folder-cnt">${cnt}</span>
@@ -131,7 +132,7 @@ export function renderNotesTab(
         `;
       })
       .join('')}
-    <button type="button" id="btn-note-add-folder" class="notes-folder-add" title="Новая папка">
+    <button type="button" id="btn-note-add-folder" class="notes-folder-add" title="${tr('Новая папка', 'New folder')}">
       ${icons.folderPlus(12)}
     </button>
   `;
@@ -143,7 +144,7 @@ export function renderNotesTab(
           type="text"
           id="note-folder-input"
           class="notes-inline-input"
-          placeholder="Название папки…"
+          placeholder="${tr('Название папки…', 'Folder name…')}"
           maxlength="24"
           autocomplete="off"
         />
@@ -155,7 +156,7 @@ export function renderNotesTab(
 
   const listHtml =
     notesList.length === 0
-      ? `<div class="notes-list-empty">В этой папке пока нет заметок</div>`
+      ? `<div class="notes-list-empty">${tr('В этой папке пока нет заметок', 'No notes in this folder yet')}</div>`
       : notesList
           .map((n) => {
             const isActive = activeNote?.id === n.id;
@@ -166,10 +167,10 @@ export function renderNotesTab(
                 data-note-select="${escapeHtml(n.id)}"
               >
                 <div class="notes-item-top">
-                  <span class="notes-item-title">${escapeHtml(n.title || 'Без названия')}</span>
+                  <span class="notes-item-title">${escapeHtml(n.title || tr('Без названия', 'Untitled'))}</span>
                   ${n.pinned ? `<span class="notes-item-pin">${icons.pin(10)}</span>` : ''}
                 </div>
-                <div class="notes-item-preview">${escapeHtml(n.plain_preview || 'Пустая заметка')}</div>
+                <div class="notes-item-preview">${escapeHtml(n.plain_preview || tr('Пустая заметка', 'Empty note'))}</div>
               </button>
             `;
           })
@@ -186,7 +187,7 @@ export function renderNotesTab(
                 <span class="notes-timer-chip ${t.is_reminder ? 'is-reminder' : ''}" title="${escapeHtml(t.label)}">
                   ${t.is_reminder ? icons.bell(11) : icons.timer(11)}
                   <span>${formatRecDuration(t.remaining_sec)}</span>
-                  <button type="button" data-note-cancel-timer="${escapeHtml(t.id)}" title="Отменить">${icons.close(10)}</button>
+                  <button type="button" data-note-cancel-timer="${escapeHtml(t.id)}" title="${tr('Отменить', 'Cancel')}">${icons.close(10)}</button>
                 </span>
               `,
             )
@@ -198,15 +199,15 @@ export function renderNotesTab(
   const reminderPopoverHtml = ui.reminderMenuOpen
     ? `
       <div class="notes-reminder-popover" id="notes-reminder-popover">
-        <div class="notes-rem-title">Напомнить о заметке</div>
+        <div class="notes-rem-title">${tr('Напомнить о заметке', 'Remind about note')}</div>
         <div class="notes-rem-presets">
-          <button type="button" class="notes-rem-btn" data-note-remind-min="10">Через 10 мин</button>
-          <button type="button" class="notes-rem-btn" data-note-remind-min="30">Через 30 мин</button>
-          <button type="button" class="notes-rem-btn" data-note-remind-min="60">Через 1 час</button>
+          <button type="button" class="notes-rem-btn" data-note-remind-min="10">${tr('Через 10 мин', 'In 10 min')}</button>
+          <button type="button" class="notes-rem-btn" data-note-remind-min="30">${tr('Через 30 мин', 'In 30 min')}</button>
+          <button type="button" class="notes-rem-btn" data-note-remind-min="60">${tr('Через 1 час', 'In 1 hour')}</button>
         </div>
         <div class="notes-rem-time-row">
           <input type="time" id="note-remind-time-input" class="notes-time-input" />
-          <button type="button" id="btn-note-remind-at" class="notes-rem-btn is-accent">Задать</button>
+          <button type="button" id="btn-note-remind-at" class="notes-rem-btn is-accent">${tr('Задать', 'Set')}</button>
         </div>
       </div>
     `
@@ -220,31 +221,31 @@ export function renderNotesTab(
           id="note-title-input"
           class="notes-title-input"
           value="${escapeHtml(activeNote.title)}"
-          placeholder="Заголовок заметки…"
+          placeholder="${tr('Заголовок заметки…', 'Note title…')}"
           autocomplete="off"
         />
         <button
           type="button"
           id="btn-note-pin"
           class="notes-head-btn ${activeNote.pinned ? 'is-pinned' : ''}"
-          title="${activeNote.pinned ? 'Открепить заметку' : 'Закрепить заметку'}"
+          title="${activeNote.pinned ? tr('Открепить заметку', 'Unpin note') : tr('Закрепить заметку', 'Pin note')}"
         >${activeNote.pinned ? icons.pinOff(13) : icons.pin(13)}</button>
         <button
           type="button"
           id="btn-note-delete"
           class="notes-head-btn is-danger"
-          title="Удалить заметку"
+          title="${tr('Удалить заметку', 'Delete note')}"
         >${icons.trash(13)}</button>
       </div>
 
       <div class="notes-format-bar">
-        <button type="button" class="notes-fmt-btn" data-note-fmt="bold" title="Жирный">${icons.bold(12)}</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="italic" title="Курсив">${icons.italic(12)}</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="strike" title="Зачёркнутый">${icons.strikethrough(12)}</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="code" title="Код">${icons.code(12)}</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="heading" title="Заголовок">H</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="list" title="Маркированный список">${icons.list(12)}</button>
-        <button type="button" class="notes-fmt-btn" data-note-fmt="checklist" title="Пункт чеклиста">${icons.checkSquare(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="bold" title="${tr('Жирный', 'Bold')}">${icons.bold(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="italic" title="${tr('Курсив', 'Italic')}">${icons.italic(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="strike" title="${tr('Зачёркнутый', 'Strikethrough')}">${icons.strikethrough(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="code" title="${tr('Код', 'Code')}">${icons.code(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="heading" title="${tr('Заголовок', 'Heading')}">H</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="list" title="${tr('Маркированный список', 'Bulleted list')}">${icons.list(12)}</button>
+        <button type="button" class="notes-fmt-btn" data-note-fmt="checklist" title="${tr('Пункт чеклиста', 'Checklist item')}">${icons.checkSquare(12)}</button>
       </div>
 
       <div
@@ -252,15 +253,15 @@ export function renderNotesTab(
         class="notes-body-editor"
         contenteditable="true"
         spellcheck="false"
-        data-placeholder="Напишите заметку, список задач или идею…"
+        data-placeholder="${tr('Напишите заметку, список задач или идею…', 'Write a note, to-do list, or idea…')}"
       >${activeNote.content_html}</div>
 
       <div class="notes-timer-bar">
         <div class="notes-timer-controls">
           <span class="notes-timer-label">${icons.timer(12)}</span>
-          <button type="button" class="notes-tmr-btn" data-note-timer-min="5">5м</button>
-          <button type="button" class="notes-tmr-btn" data-note-timer-min="15">15м</button>
-          <button type="button" class="notes-tmr-btn" data-note-timer-min="25" title="Помодоро 25 минут">25м</button>
+          <button type="button" class="notes-tmr-btn" data-note-timer-min="5">${tr('5м', '5m')}</button>
+          <button type="button" class="notes-tmr-btn" data-note-timer-min="15">${tr('15м', '15m')}</button>
+          <button type="button" class="notes-tmr-btn" data-note-timer-min="25" title="${tr('Помодоро 25 минут', 'Pomodoro 25 minutes')}">${tr('25м', '25m')}</button>
           <input
             type="number"
             id="note-timer-mins"
@@ -268,10 +269,10 @@ export function renderNotesTab(
             min="1"
             max="360"
             value="${escapeHtml(ui.customMinutes)}"
-            placeholder="мин"
-            title="Своё время в минутах"
+            placeholder="${tr('мин', 'min')}"
+            title="${tr('Своё время в минутах', 'Custom duration in minutes')}"
           />
-          <button type="button" id="btn-note-timer-custom" class="notes-tmr-btn is-accent" title="Запустить таймер с кольцом в пилюле">
+          <button type="button" id="btn-note-timer-custom" class="notes-tmr-btn is-accent" title="${tr('Запустить таймер с кольцом в пилюле', 'Start timer with pill ring')}">
             ${icons.play(11)}
           </button>
 
@@ -280,10 +281,10 @@ export function renderNotesTab(
               type="button"
               id="btn-note-remind-toggle"
               class="notes-tmr-btn ${ui.reminderMenuOpen ? 'is-accent' : ''}"
-              title="Напомнить об этой заметке"
+              title="${tr('Напомнить об этой заметке', 'Remind about this note')}"
             >
               ${icons.bell(12)}
-              <span>Напомнить</span>
+              <span>${tr('Напомнить', 'Remind')}</span>
             </button>
             ${reminderPopoverHtml}
           </div>
@@ -294,10 +295,10 @@ export function renderNotesTab(
     : `
       <div class="notes-editor-empty">
         <div class="notes-empty-icon">${icons.notes(22)}</div>
-        <div class="notes-empty-text">Выберите заметку или создайте новую</div>
+        <div class="notes-empty-text">${tr('Выберите заметку или создайте новую', 'Select a note or create a new one')}</div>
         <button type="button" id="btn-note-create-empty" class="notes-tmr-btn is-accent">
           ${icons.plus(13)}
-          <span>Новая заметка</span>
+          <span>${tr('Новая заметка', 'New note')}</span>
         </button>
       </div>
     `;
@@ -312,7 +313,7 @@ export function renderNotesTab(
         <aside class="notes-sidebar">
           <button type="button" id="btn-note-new" class="notes-new-btn">
             ${icons.plus(13)}
-            <span>Новая заметка</span>
+            <span>${tr('Новая заметка', 'New note')}</span>
           </button>
           <div class="notes-list">
             ${listHtml}

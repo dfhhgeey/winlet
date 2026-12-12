@@ -187,7 +187,9 @@ pub fn start_native_file_drag(paths: Vec<String>) -> Result<(), String> {
         .collect();
 
     if valid.is_empty() {
-        return Err("Файлы не найдены на диске".to_string());
+        return Err(
+            crate::i18n::pick("Файлы не найдены на диске", "Files not found on disk").to_string(),
+        );
     }
 
     #[cfg(windows)]

@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { ShelfItem } from '../../core/types';
 import { icons } from '../../ui/icons';
 
@@ -10,21 +11,21 @@ function escapeHtml(text: string): string {
 }
 
 function formatBytes(bytes: number, isDir: boolean): string {
-  if (isDir) return 'Папка';
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
+  if (isDir) return tr('Папка', 'Folder');
+  if (bytes < 1024) return `${bytes} ${tr('Б', 'B')}`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${tr('КБ', 'KB')}`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} ${tr('МБ', 'MB')}`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} ${tr('ГБ', 'GB')}`;
 }
 
 // Отрисовывает вкладку «Полка» (временное хранилище файлов с drag-in и нативным drag-out)
 export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
   const countLabel =
     items.length === 0
-      ? 'Пусто'
+      ? tr('Пусто', 'Empty')
       : items.length === 1
-        ? '1 файл'
-        : `${items.length} шт.`;
+        ? tr('1 файл', '1 file')
+        : tr(`${items.length} шт.`, `${items.length} items`);
 
   const bodyHtml =
     items.length === 0
@@ -32,10 +33,13 @@ export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
         <div class="shelf-empty ${dragHover ? 'is-drop-hover' : ''}" id="shelf-drop-zone">
           <div class="shelf-empty-icon">${icons.shelf(24)}</div>
           <div class="shelf-empty-title">
-            ${dragHover ? 'Отпустите файлы на Полку' : 'Полка для файлов пуста'}
+            ${dragHover ? tr('Отпустите файлы на Полку', 'Drop files onto the Shelf') : tr('Полка для файлов пуста', 'File shelf is empty')}
           </div>
           <div class="shelf-empty-sub">
-            Перетащите сюда любые файлы или папки из Проводника — затем хватайте карточку и вытаскивайте её в Telegram, браузер или другое окно.
+            ${tr(
+              'Перетащите сюда любые файлы или папки из Проводника — затем хватайте карточку и вытаскивайте её в Telegram, браузер или другое окно.',
+              'Drag any files or folders here from Explorer — then grab a card and drop it into Telegram, a browser, or another app.',
+            )}
           </div>
         </div>
       `
@@ -54,26 +58,26 @@ export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
                   class="shelf-card"
                   data-shelf-id="${escapeHtml(item.id)}"
                   data-shelf-path="${escapeHtml(item.path)}"
-                  title="Потяните в любое окно Windows · Двойной клик: открыть"
+                  title="${tr('Потяните в любое окно Windows · Двойной клик: открыть', 'Drag into any Windows window · Double-click: open')}"
                 >
                   <div class="shelf-card-actions">
                     <button
                       type="button"
                       class="shelf-mini-btn"
                       data-shelf-copy="${escapeHtml(item.path)}"
-                      title="Скопировать файл (Ctrl+V)"
+                      title="${tr('Скопировать файл (Ctrl+V)', 'Copy file (Ctrl+V)')}"
                     >${icons.copy(11)}</button>
                     <button
                       type="button"
                       class="shelf-mini-btn"
                       data-shelf-reveal="${escapeHtml(item.path)}"
-                      title="Показать в Проводнике"
+                      title="${tr('Показать в Проводнике', 'Reveal in Explorer')}"
                     >${icons.folderOpen(11)}</button>
                     <button
                       type="button"
                       class="shelf-mini-btn is-danger"
                       data-shelf-remove="${escapeHtml(item.id)}"
-                      title="Убрать с полки"
+                      title="${tr('Убрать с полки', 'Remove from shelf')}"
                     >${icons.close(11)}</button>
                   </div>
 
@@ -92,7 +96,7 @@ export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
       <div class="shelf-toolbar">
         <div class="shelf-title-group">
           <span class="shelf-badge">${countLabel}</span>
-          <span class="shelf-tip">Тяните карточку прямо в нужное окно</span>
+          <span class="shelf-tip">${tr('Тяните карточку прямо в нужное окно', 'Drag a card straight into any window')}</span>
         </div>
 
         <div class="shelf-toolbar-actions">
@@ -103,10 +107,10 @@ export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
                   type="button"
                   id="btn-shelf-drag-all"
                   class="shelf-tool-btn is-accent"
-                  title="Зажмите и перетащите сразу все файлы с полки в нужное окно"
+                  title="${tr('Зажмите и перетащите сразу все файлы с полки в нужное окно', 'Hold and drag all files from the shelf into a target window')}"
                 >
                   ${icons.shelf(13)}
-                  <span>Вытащить все (${items.length})</span>
+                  <span>${tr('Вытащить все', 'Drag all')} (${items.length})</span>
                 </button>
               `
               : ''
@@ -115,20 +119,20 @@ export function renderShelfTab(items: ShelfItem[], dragHover: boolean): string {
             type="button"
             id="btn-shelf-add"
             class="shelf-tool-btn"
-            title="Выбрать файлы с диска"
+            title="${tr('Выбрать файлы с диска', 'Pick files from disk')}"
           >
             ${icons.plus(13)}
-            <span>Добавить</span>
+            <span>${tr('Добавить', 'Add')}</span>
           </button>
           <button
             type="button"
             id="btn-shelf-clear"
             class="shelf-tool-btn is-danger"
             ${items.length === 0 ? 'disabled' : ''}
-            title="Очистить полку (файлы на диске не удаляются)"
+            title="${tr('Очистить полку (файлы на диске не удаляются)', 'Clear shelf (files on disk are not deleted)')}"
           >
             ${icons.trash(13)}
-            <span>Очистить</span>
+            <span>${tr('Очистить', 'Clear')}</span>
           </button>
         </div>
       </div>

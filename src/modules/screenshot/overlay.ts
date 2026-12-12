@@ -1,8 +1,10 @@
 import './overlay.css';
+import { setLang, tr } from '../../core/i18n';
 import {
   closeScreenshotOverlay,
   completeColorPicker,
   completeScreenshotRegion,
+  getConfig,
   getOverlayMetadata,
   getOverlayScreenshot,
   runOcrSelection,
@@ -72,7 +74,14 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
   let meta;
   let pngBuffer: ArrayBuffer;
   try {
-    [meta, pngBuffer] = await Promise.all([getOverlayMetadata(), getOverlayScreenshot()]);
+    const [ovMeta, ovPng, cfg] = await Promise.all([
+      getOverlayMetadata(),
+      getOverlayScreenshot(),
+      getConfig().catch(() => null),
+    ]);
+    meta = ovMeta;
+    pngBuffer = ovPng;
+    if (cfg?.language) setLang(cfg.language);
   } catch (err) {
     console.error('Overlay init failed:', err);
     await closeScreenshotOverlay();
@@ -86,7 +95,7 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
     <div class="overlay-root mode-${tool}" id="overlay-root">
       <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
       <div id="overlay-size-badge" class="overlay-size-badge"></div>
-      <input id="overlay-text-editor" class="overlay-text-editor" type="text" placeholder="Текст…" />
+      <input id="overlay-text-editor" class="overlay-text-editor" type="text" placeholder="${tr('Текст…', 'Text…')}" />
       <div id="overlay-toolbar" class="overlay-toolbar"></div>
       <div id="picker-hud" class="picker-hud">
         <canvas id="picker-loupe-canvas" class="picker-loupe-canvas" width="135" height="135"></canvas>
@@ -173,19 +182,19 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
   const renderHint = (): void => {
     if (tool === 'ocr') {
       hintBar.innerHTML = `
-        <span>Выделите область с текстом для OCR</span>
-        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">Esc — отмена</button>
+        <span>${tr('Выделите область с текстом для OCR', 'Select an area with text for OCR')}</span>
+        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">${tr('Esc — отмена', 'Esc — cancel')}</button>
       `;
     } else if (tool === 'qr') {
       hintBar.innerHTML = `
-        <span>Выделите QR-код или сканируйте весь экран</span>
-        <button type="button" class="overlay-hint-btn" id="btn-ov-qr-full">Весь экран (Enter)</button>
+        <span>${tr('Выделите QR-код или сканируйте весь экран', 'Select a QR code or scan the full screen')}</span>
+        <button type="button" class="overlay-hint-btn" id="btn-ov-qr-full">${tr('Весь экран (Enter)', 'Full screen (Enter)')}</button>
         <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">Esc</button>
       `;
     } else if (tool === 'picker') {
       hintBar.innerHTML = `
-        <span>Кликните по пикселю, чтобы скопировать HEX</span>
-        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">Esc — отмена</button>
+        <span>${tr('Кликните по пикселю, чтобы скопировать HEX', 'Click a pixel to copy its HEX color')}</span>
+        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">${tr('Esc — отмена', 'Esc — cancel')}</button>
       `;
     } else if (tool === 'record') {
       if (selection) {
@@ -193,15 +202,15 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
         return;
       }
       hintBar.innerHTML = `
-        <span>Выделите область для записи экрана (MP4)</span>
-        <button type="button" class="overlay-hint-btn is-rec" id="btn-ov-rec-full">● Весь экран (Enter)</button>
+        <span>${tr('Выделите область для записи экрана (MP4)', 'Select a region to record screen (MP4)')}</span>
+        <button type="button" class="overlay-hint-btn is-rec" id="btn-ov-rec-full">● ${tr('Весь экран (Enter)', 'Full screen (Enter)')}</button>
         <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-rec-fps">${recordFps} FPS</button>
         <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">Esc</button>
       `;
     } else if (!selection) {
       hintBar.innerHTML = `
-        <span>Выделите область экрана</span>
-        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">Esc — отмена</button>
+        <span>${tr('Выделите область экрана', 'Select a screen region')}</span>
+        <button type="button" class="overlay-hint-btn is-ghost" id="btn-ov-cancel">${tr('Esc — отмена', 'Esc — cancel')}</button>
       `;
     } else {
       hintBar.style.display = 'none';
@@ -451,14 +460,14 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
     if (tool === 'record') {
       toolbar.innerHTML = `
         <div class="overlay-action-row">
-          <button type="button" class="ov-action-btn is-rec" id="btn-ov-rec-start" title="Начать запись выбранной области (Enter)">
+          <button type="button" class="ov-action-btn is-rec" id="btn-ov-rec-start" title="${tr('Начать запись выбранной области (Enter)', 'Start recording selected region (Enter)')}">
             ${icons.video(14)}
-            <span>Начать запись</span>
+            <span>${tr('Начать запись', 'Start recording')}</span>
           </button>
-          <button type="button" class="ov-action-btn" id="btn-ov-rec-fps-tb" title="Частота кадров">
+          <button type="button" class="ov-action-btn" id="btn-ov-rec-fps-tb" title="${tr('Частота кадров', 'Frame rate')}">
             <span>${recordFps} FPS</span>
           </button>
-          <button type="button" class="ov-action-btn is-danger" id="btn-ov-close" title="Отмена (Esc)">
+          <button type="button" class="ov-action-btn is-danger" id="btn-ov-close" title="${tr('Отмена (Esc)', 'Cancel (Esc)')}">
             ${icons.close(14)}
           </button>
         </div>
@@ -470,13 +479,13 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
     if (tool !== 'region') return;
 
     const toolButtons: Array<{ id: DrawTool; icon: string; title: string }> = [
-      { id: 'select', icon: icons.pointer(14), title: 'Правка рамки' },
-      { id: 'pencil', icon: icons.pencil(14), title: 'Карандаш' },
-      { id: 'arrow', icon: icons.arrow(14), title: 'Стрелка' },
-      { id: 'rect', icon: icons.rect(14), title: 'Прямоугольник' },
-      { id: 'highlighter', icon: icons.highlighter(14), title: 'Маркер' },
-      { id: 'blur', icon: icons.blurGrid(14), title: 'Размытие' },
-      { id: 'text', icon: icons.text(14), title: 'Текст' },
+      { id: 'select', icon: icons.pointer(14), title: tr('Правка рамки', 'Adjust frame') },
+      { id: 'pencil', icon: icons.pencil(14), title: tr('Карандаш', 'Pencil') },
+      { id: 'arrow', icon: icons.arrow(14), title: tr('Стрелка', 'Arrow') },
+      { id: 'rect', icon: icons.rect(14), title: tr('Прямоугольник', 'Rectangle') },
+      { id: 'highlighter', icon: icons.highlighter(14), title: tr('Маркер', 'Highlighter') },
+      { id: 'blur', icon: icons.blurGrid(14), title: tr('Размытие', 'Blur / pixelate') },
+      { id: 'text', icon: icons.text(14), title: tr('Текст', 'Text') },
     ];
 
     toolbar.innerHTML = `
@@ -494,10 +503,10 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
           )
           .join('')}
         <span class="ov-sep"></span>
-        <button type="button" class="ov-btn" id="btn-ov-undo" title="Отменить (Ctrl+Z)" ${undoStack.length === 0 ? 'disabled' : ''}>
+        <button type="button" class="ov-btn" id="btn-ov-undo" title="${tr('Отменить (Ctrl+Z)', 'Undo (Ctrl+Z)')}" ${undoStack.length === 0 ? 'disabled' : ''}>
           ${icons.undo(14)}
         </button>
-        <button type="button" class="ov-btn" id="btn-ov-redo" title="Повторить (Ctrl+Y)" ${redoStack.length === 0 ? 'disabled' : ''}>
+        <button type="button" class="ov-btn" id="btn-ov-redo" title="${tr('Повторить (Ctrl+Y)', 'Redo (Ctrl+Y)')}" ${redoStack.length === 0 ? 'disabled' : ''}>
           ${icons.redo(14)}
         </button>
         <span class="ov-sep"></span>
@@ -509,7 +518,7 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
               class="ov-swatch ${activeColor === c ? 'is-active' : ''}"
               data-ov-color="${c}"
               style="background:${c}"
-              title="Цвет"
+              title="${tr('Цвет', 'Color')}"
             ></button>
           `,
           ).join('')}
@@ -521,26 +530,26 @@ export async function bootstrapOverlay(rawTool: string | null): Promise<void> {
             type="button"
             class="ov-size-btn ${strokeSize === sz ? 'is-active' : ''}"
             data-ov-size="${sz}"
-            title="Толщина"
+            title="${tr('Толщина', 'Thickness')}"
           ><span class="ov-size-dot" style="width:${sz + 3}px;height:${sz + 3}px"></span></button>
         `,
         ).join('')}
       </div>
       <div class="overlay-tool-row">
-        <button type="button" class="ov-btn is-primary" data-ov-action="copy" title="Копировать в буфер (Ctrl+C)">
-          ${icons.copy(13)} <span>Копировать</span>
+        <button type="button" class="ov-btn is-primary" data-ov-action="copy" title="${tr('Копировать в буфер (Ctrl+C)', 'Copy to clipboard (Ctrl+C)')}">
+          ${icons.copy(13)} <span>${tr('Копировать', 'Copy')}</span>
         </button>
-        <button type="button" class="ov-btn" data-ov-action="save" title="Сохранить в Pictures\\Island (Ctrl+S)">
-          ${icons.download(13)} <span>Сохранить</span>
+        <button type="button" class="ov-btn" data-ov-action="save" title="${tr('Сохранить в Pictures\\Island (Ctrl+S)', 'Save to Pictures\\Island (Ctrl+S)')}">
+          ${icons.download(13)} <span>${tr('Сохранить', 'Save')}</span>
         </button>
-        <button type="button" class="ov-btn" data-ov-action="pin" title="Закрепить поверх экрана">
-          ${icons.pin(13)} <span>Закрепить</span>
+        <button type="button" class="ov-btn" data-ov-action="pin" title="${tr('Закрепить поверх экрана', 'Pin on top of screen')}">
+          ${icons.pin(13)} <span>${tr('Закрепить', 'Pin')}</span>
         </button>
-        <button type="button" class="ov-btn" data-ov-action="to_island" title="Отправить в историю буфера острова">
-          ${icons.clipboard(13)} <span>В буфер острова</span>
+        <button type="button" class="ov-btn" data-ov-action="to_island" title="${tr('Отправить в историю буфера острова', 'Save to Island clipboard history')}">
+          ${icons.clipboard(13)} <span>${tr('В буфер острова', 'To Island clipboard')}</span>
         </button>
         <span style="flex:1"></span>
-        <button type="button" class="ov-btn is-danger" id="btn-ov-close" title="Отмена (Esc)">
+        <button type="button" class="ov-btn is-danger" id="btn-ov-close" title="${tr('Отмена (Esc)', 'Cancel (Esc)')}">
           ${icons.close(14)}
         </button>
       </div>

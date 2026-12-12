@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   AudioSessionInfo,
   ControlSnapshot,
@@ -38,20 +39,23 @@ function escapeHtml(value: string): string {
 }
 
 export function formatSpeed(bps: number): string {
-  if (bps < 1024) return `${bps} Б/с`;
+  if (bps < 1024) return `${bps} ${tr('Б/с', 'B/s')}`;
   const kb = bps / 1024;
-  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} КБ/с`;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} ${tr('КБ/с', 'KB/s')}`;
   const mb = kb / 1024;
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} МБ/с`;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} ${tr('МБ/с', 'MB/s')}`;
 }
 
 export function formatUptime(sec: number): string {
   const days = Math.floor(sec / 86400);
   const hours = Math.floor((sec % 86400) / 3600);
   const mins = Math.floor((sec % 3600) / 60);
-  if (days > 0) return `${days}д ${hours}ч`;
-  if (hours > 0) return `${hours}ч ${mins}м`;
-  return `${mins}м`;
+  const dU = tr('д', 'd');
+  const hU = tr('ч', 'h');
+  const mU = tr('м', 'm');
+  if (days > 0) return `${days}${dU} ${hours}${hU}`;
+  if (hours > 0) return `${hours}${hU} ${mins}${mU}`;
+  return `${mins}${mU}`;
 }
 
 function loadLevelClass(pct: number): string {
@@ -95,7 +99,7 @@ function renderRadioCard(
         class="ctrl-radio-main"
         data-ctrl-toggle="${kind}"
         ${!info.can_toggle || busy ? 'disabled' : ''}
-        title="${info.can_toggle ? `Переключить ${title}` : info.status_text}"
+        title="${info.can_toggle ? tr(`Переключить ${title}`, `Toggle ${title}`) : escapeHtml(info.status_text)}"
       >
         <span class="ctrl-radio-badge">${busy ? icons.loader(15) : icon}</span>
         <span class="ctrl-radio-text">
@@ -107,7 +111,7 @@ function renderRadioCard(
         type="button"
         class="ctrl-mini-link"
         data-ctrl-settings="${settingsUri}"
-        title="Открыть параметры ${title} в Windows"
+        title="${tr(`Открыть параметры ${title} в Windows`, `Open Windows ${title} settings`)}"
       >
         ${icons.externalLink(11)}
       </button>
@@ -120,13 +124,13 @@ function renderMonitorsSection(monitors: MonitorBrightnessInfo[]): string {
     return `
       <div class="ctrl-card ctrl-brightness-card">
         <div class="ctrl-card-head">
-          <span class="ctrl-card-title">${icons.sun(13)} <span>Яркость мониторов</span></span>
-          <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:display" title="Параметры дисплея Windows">
+          <span class="ctrl-card-title">${icons.sun(13)} <span>${tr('Яркость мониторов', 'Display brightness')}</span></span>
+          <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:display" title="${tr('Параметры дисплея Windows', 'Windows Display settings')}">
             ${icons.externalLink(11)}
           </button>
         </div>
         <div class="ctrl-empty-inline">
-          Монитор не поддерживает программную яркость (DDC/CI / WMI)
+          ${tr('Монитор не поддерживает программную яркость (DDC/CI / WMI)', 'Monitor does not support software brightness (DDC/CI / WMI)')}
         </div>
       </div>
     `;
@@ -157,8 +161,8 @@ function renderMonitorsSection(monitors: MonitorBrightnessInfo[]): string {
   return `
     <div class="ctrl-card ctrl-brightness-card">
       <div class="ctrl-card-head">
-        <span class="ctrl-card-title">${icons.sun(13)} <span>Яркость мониторов</span></span>
-        <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:display" title="Параметры дисплея Windows">
+        <span class="ctrl-card-title">${icons.sun(13)} <span>${tr('Яркость мониторов', 'Display brightness')}</span></span>
+        <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:display" title="${tr('Параметры дисплея Windows', 'Windows Display settings')}">
           ${icons.externalLink(11)}
         </button>
       </div>
@@ -188,12 +192,12 @@ export function renderPcLoadBody(load: PcLoadSnapshot): string {
           <span class="ctrl-metric-val">${load.ram_percent}%</span>
         </div>
         <div class="ctrl-bar"><span class="ctrl-bar-fill ${ramCls}" style="width:${load.ram_percent}%"></span></div>
-        <div class="ctrl-metric-sub">${load.ram_used_gb.toFixed(1)} / ${load.ram_total_gb.toFixed(1)} ГБ</div>
+        <div class="ctrl-metric-sub">${load.ram_used_gb.toFixed(1)} / ${load.ram_total_gb.toFixed(1)} ${tr('ГБ', 'GB')}</div>
       </div>
       <div class="ctrl-metric-box ctrl-metric-wide">
         <div class="ctrl-metric-top">
-          <span class="ctrl-metric-label">${icons.activity(12)} Сеть</span>
-          <span class="ctrl-metric-sub">Аптайм ${formatUptime(load.uptime_sec)}</span>
+          <span class="ctrl-metric-label">${icons.activity(12)} ${tr('Сеть', 'Network')}</span>
+          <span class="ctrl-metric-sub">${tr('Аптайм', 'Uptime')} ${formatUptime(load.uptime_sec)}</span>
         </div>
         <div class="ctrl-net-inline">
           <span class="ctrl-net-down">${icons.arrowDown(11)} ${formatSpeed(load.net_down_bps)}</span>
@@ -208,7 +212,7 @@ export function renderMixerSessionsList(sessions: AudioSessionInfo[]): string {
   if (sessions.length === 0) {
     return `
       <div class="ctrl-mixer-empty">
-        Нет активных программ со звуком
+        ${tr('Нет активных программ со звуком', 'No active apps playing audio')}
       </div>
     `;
   }
@@ -226,7 +230,7 @@ export function renderMixerSessionsList(sessions: AudioSessionInfo[]): string {
           <div class="ctrl-app-info">
             <span class="ctrl-app-icon-wrap">
               ${iconHtml}
-              ${s.is_active ? '<span class="ctrl-active-dot" title="Сейчас воспроизводит звук"></span>' : ''}
+              ${s.is_active ? `<span class="ctrl-active-dot" title="${tr('Сейчас воспроизводит звук', 'Currently playing audio')}"></span>` : ''}
             </span>
             <span class="ctrl-app-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
           </div>
@@ -235,7 +239,7 @@ export function renderMixerSessionsList(sessions: AudioSessionInfo[]): string {
               type="button"
               class="ctrl-mute-btn ${s.muted ? 'is-muted' : ''}"
               data-ctrl-app-mute="${escapeHtml(s.key)}"
-              title="${s.muted ? 'Включить звук' : 'Выключить звук'}"
+              title="${s.muted ? tr('Включить звук', 'Unmute') : tr('Выключить звук', 'Mute')}"
             >
               ${volumeIcon(s.volume, s.muted, 13)}
             </button>
@@ -262,8 +266,8 @@ export function renderControlTab(ui: ControlUiState, liveMasterVolume: VolumePay
       <div class="tab-panel tab-control is-loading" data-tab="control">
         <div class="ctrl-loading-state">
           ${ui.error ? icons.alertTriangle(18) : icons.loader(18)}
-          <span>${ui.error ? escapeHtml(ui.error) : 'Загрузка системных модулей…'}</span>
-          ${ui.error ? '<button type="button" class="ctrl-retry-btn" id="btn-ctrl-refresh">Повторить</button>' : ''}
+          <span>${ui.error ? escapeHtml(ui.error) : tr('Загрузка системных модулей…', 'Loading system modules…')}</span>
+          ${ui.error ? `<button type="button" class="ctrl-retry-btn" id="btn-ctrl-refresh">${tr('Повторить', 'Retry')}</button>` : ''}
         </div>
       </div>
     `;
@@ -285,8 +289,8 @@ export function renderControlTab(ui: ControlUiState, liveMasterVolume: VolumePay
 
         <div class="ctrl-card ctrl-load-card">
           <div class="ctrl-card-head">
-            <span class="ctrl-card-title">${icons.activity(13)} <span>Нагрузка ПК</span></span>
-            <button type="button" class="ctrl-head-btn" id="btn-ctrl-refresh" title="Обновить все данные">
+            <span class="ctrl-card-title">${icons.activity(13)} <span>${tr('Нагрузка ПК', 'PC Load')}</span></span>
+            <button type="button" class="ctrl-head-btn" id="btn-ctrl-refresh" title="${tr('Обновить все данные', 'Refresh all data')}">
               ${icons.refresh(11)}
             </button>
           </div>
@@ -299,12 +303,12 @@ export function renderControlTab(ui: ControlUiState, liveMasterVolume: VolumePay
       <div class="ctrl-right-col">
         <div class="ctrl-card ctrl-mixer-card">
           <div class="ctrl-card-head">
-            <span class="ctrl-card-title">${icons.volumeHigh(13)} <span>Микшер громкости</span></span>
+            <span class="ctrl-card-title">${icons.volumeHigh(13)} <span>${tr('Микшер громкости', 'Volume mixer')}</span></span>
             <div class="ctrl-head-actions">
-              <button type="button" class="ctrl-head-btn" id="btn-ctrl-mixer-refresh" title="Обновить список программ">
+              <button type="button" class="ctrl-head-btn" id="btn-ctrl-mixer-refresh" title="${tr('Обновить список программ', 'Refresh app list')}">
                 ${icons.refresh(11)}
               </button>
-              <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:apps-volume" title="Микшер громкости Windows">
+              <button type="button" class="ctrl-head-btn" data-ctrl-settings="ms-settings:apps-volume" title="${tr('Микшер громкости Windows', 'Windows Volume mixer')}">
                 ${icons.externalLink(11)}
               </button>
             </div>
@@ -316,11 +320,11 @@ export function renderControlTab(ui: ControlUiState, liveMasterVolume: VolumePay
                 type="button"
                 class="ctrl-mute-btn ${master.muted ? 'is-muted' : ''}"
                 id="btn-ctrl-master-mute"
-                title="${master.muted ? 'Включить общий звук' : 'Выключить общий звук'}"
+                title="${master.muted ? tr('Включить общий звук', 'Unmute master volume') : tr('Выключить общий звук', 'Mute master volume')}"
               >
                 ${volumeIcon(master.level, master.muted, 14)}
               </button>
-              <span>Общая громкость</span>
+              <span>${tr('Общая громкость', 'Master volume')}</span>
             </div>
             <div class="ctrl-master-slider-wrap">
               <input

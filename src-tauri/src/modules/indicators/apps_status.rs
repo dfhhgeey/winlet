@@ -357,7 +357,7 @@ fn find_active_steam_download(
             };
 
             let game_name = parse_vdf_kv(&content, "name")
-                .unwrap_or("Загрузка Steam")
+                .unwrap_or_else(|| crate::i18n::pick("Загрузка Steam", "Steam download"))
                 .to_string();
             let pct = ((effective_done as f64 / total_bytes as f64) * 100.0)
                 .floor()

@@ -83,7 +83,13 @@ fn next_recording_path() -> Result<PathBuf, String> {
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."));
     let dir = base.join("Island");
-    fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать папку {dir:?}: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Failed to create folder {dir:?}: {e}")
+        } else {
+            format!("Не удалось создать папку {dir:?}: {e}")
+        }
+    })?;
 
     #[cfg(windows)]
     let name = {
@@ -190,13 +196,19 @@ pub async fn start_screen_recording(
         fps: target_fps,
     };
 
+    let en = crate::i18n::app_is_en(&app);
     {
         let mut guard = state
             .session
             .lock()
             .map_err(|_| "Failed to lock recorder state".to_string())?;
         if guard.is_some() {
-            return Err("Запись экрана уже идёт".to_string());
+            return Err(if en {
+                "Screen recording is already in progress"
+            } else {
+                "Запись экрана уже идёт"
+            }
+            .to_string());
         }
         *guard = Some(ActiveSession {
             stop_flag: Arc::clone(&stop_flag),
@@ -236,6 +248,7 @@ pub async fn start_screen_recording(
         emit_recording_state(&app_for_thread, &RecordingStatePayload::default());
 
         let was_cancelled = cancel_flag.load(Ordering::Relaxed);
+        let en = crate::i18n::app_is_en(&app_for_thread);
         match result {
             Ok((duration_sec, thumbnail)) => {
                 if was_cancelled {
@@ -243,7 +256,12 @@ pub async fn start_screen_recording(
                     let _ = app_for_thread.emit(
                         "island:screenshot-toast",
                         ScreenshotToastPayload {
-                            title: "Запись экрана отменена".to_string(),
+                            title: if en {
+                                "Screen recording cancelled"
+                            } else {
+                                "Запись экрана отменена"
+                            }
+                            .to_string(),
                             subtitle: None,
                             open_path: None,
                         },
@@ -269,12 +287,18 @@ pub async fn start_screen_recording(
 
                 let mins = duration_sec / 60;
                 let secs = duration_sec % 60;
+                let unit_mb = if en { "MB" } else { "МБ" };
                 let _ = app_for_thread.emit(
                     "island:screenshot-toast",
                     ScreenshotToastPayload {
-                        title: "Запись сохранена, в буфере".to_string(),
+                        title: if en {
+                            "Recording saved, copied to clipboard"
+                        } else {
+                            "Запись сохранена, в буфере"
+                        }
+                        .to_string(),
                         subtitle: Some(format!(
-                            "{:02}:{:02} · {width}×{height} · {:.1} МБ",
+                            "{:02}:{:02} · {width}×{height} · {:.1} {unit_mb}",
                             mins, secs, size_mb
                         )),
                         open_path: Some(path_str),
@@ -286,7 +310,12 @@ pub async fn start_screen_recording(
                 let _ = app_for_thread.emit(
                     "island:screenshot-toast",
                     ScreenshotToastPayload {
-                        title: "Ошибка записи экрана".to_string(),
+                        title: if en {
+                            "Screen recording failed"
+                        } else {
+                            "Ошибка записи экрана"
+                        }
+                        .to_string(),
                         subtitle: Some(err),
                         open_path: None,
                     },
@@ -348,8 +377,13 @@ fn create_h264_sink_writer(
         let _ = attrs.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1);
 
         let url = HSTRING::from(output_path.to_string_lossy().as_ref());
-        let writer = MFCreateSinkWriterFromURL(&url, None, &attrs)
-            .map_err(|e| format!("Не удалось создать MP4-файл записи: {e}"))?;
+        let writer = MFCreateSinkWriterFromURL(&url, None, &attrs).map_err(|e| {
+            if crate::i18n::runtime_is_en() {
+                format!("Failed to create MP4 recording file: {e}")
+            } else {
+                format!("Не удалось создать MP4-файл записи: {e}")
+            }
+        })?;
 
         // Выходной поток: H.264 MP4
         let out_type =
@@ -640,9 +674,13 @@ fn run_recording_loop(
             loop_res?;
 
             if !cancel_flag.load(Ordering::Relaxed) && frames_written > 0 {
-                writer
-                    .Finalize()
-                    .map_err(|e| format!("Не удалось завершить MP4-файл: {e}"))?;
+                writer.Finalize().map_err(|e| {
+                    if crate::i18n::runtime_is_en() {
+                        format!("Failed to finalize MP4 file: {e}")
+                    } else {
+                        format!("Не удалось завершить MP4-файл: {e}")
+                    }
+                })?;
             }
 
             let total_secs = start_instant.elapsed().as_secs().max(1);
@@ -669,5 +707,9 @@ fn run_recording_loop(
     _stop_flag: Arc<AtomicBool>,
     _cancel_flag: Arc<AtomicBool>,
 ) -> Result<(u64, Option<String>), String> {
-    Err("Запись экрана поддерживается только в Windows".to_string())
+    Err(crate::i18n::pick(
+        "Запись экрана поддерживается только в Windows",
+        "Screen recording is only supported on Windows",
+    )
+    .to_string())
 }

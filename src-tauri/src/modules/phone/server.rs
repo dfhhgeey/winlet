@@ -106,7 +106,8 @@ fn handle_connection(mut stream: TcpStream, ctx: &ServerContext) {
 
     match (method, path) {
         ("GET", "/") => {
-            let html = build_mobile_web_page(&ctx.token, &ctx.host_label);
+            let en = crate::i18n::app_is_en(&ctx.app);
+            let html = build_mobile_web_page(&ctx.token, &ctx.host_label, en);
             write_response(
                 &mut stream,
                 "200 OK",
@@ -158,15 +159,16 @@ fn handle_connection(mut stream: TcpStream, ctx: &ServerContext) {
                 return;
             }
 
+            let en = crate::i18n::app_is_en(&ctx.app);
             let is_link = is_probable_url(&text);
             let item = PhoneTransferItem {
                 id: format!("ph_txt_{}", now_secs_millis()),
                 direction: "from_phone".to_string(),
                 kind: if is_link { "link" } else { "text" }.to_string(),
                 name: if is_link {
-                    "Ссылка с телефона".to_string()
+                    if en { "Link from phone" } else { "Ссылка с телефона" }.to_string()
                 } else {
-                    "Текст с телефона".to_string()
+                    if en { "Text from phone" } else { "Текст с телефона" }.to_string()
                 },
                 text: Some(text.clone()),
                 file_path: None,

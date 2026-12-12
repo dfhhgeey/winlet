@@ -322,7 +322,7 @@ impl Default for CustomTabConfig {
     fn default() -> Self {
         Self {
             id: String::new(),
-            label: "Моя вкладка".to_string(),
+            label: crate::i18n::pick("Моя вкладка", "My tab").to_string(),
             icon: default_custom_tab_icon(),
             widgets: Vec::new(),
         }
@@ -729,7 +729,12 @@ pub fn update_screenshot_config(
     }
 
     if !crate::modules::screenshot::hotkey::is_valid_hotkey(&screenshot.region_hotkey) {
-        return Err("Некорректное сочетание клавиш (нужен модификатор + клавиша)".to_string());
+        return Err(crate::i18n::tr_app(
+            &app,
+            "Некорректное сочетание клавиш (нужен модификатор + клавиша)",
+            "Invalid hotkey (modifier + key required)",
+        )
+        .to_string());
     }
 
     let hotkey = screenshot.region_hotkey.clone();
@@ -832,7 +837,7 @@ fn normalize_tabs_config(mut tabs: TabsConfig) -> TabsConfig {
     }
     for ct in &mut tabs.custom_tabs {
         if ct.label.trim().is_empty() {
-            ct.label = "Новая вкладка".to_string();
+            ct.label = crate::i18n::pick("Новая вкладка", "New tab").to_string();
         } else {
             ct.label = ct.label.trim().chars().take(24).collect();
         }

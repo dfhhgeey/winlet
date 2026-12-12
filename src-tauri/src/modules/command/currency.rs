@@ -93,28 +93,53 @@ impl CurrencyRatesState {
             .map_err(|e| format!("HTTP client error: {e}"))?;
 
         let fetched = async {
+            let en = crate::i18n::runtime_is_en();
             let resp = client
                 .get("https://open.er-api.com/v6/latest/USD")
                 .send()
                 .await
-                .map_err(|_| "Нет подключения к сети для загрузки курсов валют".to_string())?;
+                .map_err(|_| {
+                    if en {
+                        "No network connection to load exchange rates"
+                    } else {
+                        "Нет подключения к сети для загрузки курсов валют"
+                    }
+                    .to_string()
+                })?;
 
             if !resp.status().is_success() {
-                return Err(format!("Сервер курсов вернул HTTP {}", resp.status().as_u16()));
+                let code = resp.status().as_u16();
+                return Err(if en {
+                    format!("Currency rate server returned HTTP {code}")
+                } else {
+                    format!("Сервер курсов вернул HTTP {code}")
+                });
             }
 
-            let parsed = resp
-                .json::<OpenErApiResponse>()
-                .await
-                .map_err(|e| format!("Ошибка разбора курсов валют: {e}"))?;
+            let parsed = resp.json::<OpenErApiResponse>().await.map_err(|e| {
+                if en {
+                    format!("Failed to parse exchange rates: {e}")
+                } else {
+                    format!("Ошибка разбора курсов валют: {e}")
+                }
+            })?;
 
             if parsed.result.as_deref() == Some("error") {
-                return Err("API курсов валют вернул ошибку".to_string());
+                return Err(if en {
+                    "Exchange rate API returned an error"
+                } else {
+                    "API курсов валют вернул ошибку"
+                }
+                .to_string());
             }
-            let rates = parsed
-                .rates
-                .filter(|r| !r.is_empty())
-                .ok_or_else(|| "Пустой ответ курсов валют".to_string())?;
+            let rates = parsed.rates.filter(|r| !r.is_empty()).ok_or_else(|| {
+                if en {
+                    "Empty exchange rates response"
+                } else {
+                    "Пустой ответ курсов валют"
+                }
+                .to_string()
+            })?;
 
             Ok(CurrencyRatesPayload {
                 base: "USD".to_string(),

@@ -146,12 +146,13 @@ pub fn read_radios_state(bt_devices: &[BluetoothDeviceBattery]) -> (RadioToggleI
                 RadioToggleInfo {
                     available: false,
                     enabled: false,
-                    status_text: "Нет адаптера".to_string(),
+                    status_text: crate::i18n::pick("Нет адаптера", "No adapter").to_string(),
                     can_toggle: false,
                 }
             }
         } else if wifi_on {
-            let ssid = read_connected_wifi_ssid().unwrap_or_else(|| "Включён".to_string());
+            let ssid = read_connected_wifi_ssid()
+                .unwrap_or_else(|| crate::i18n::pick("Включён", "On").to_string());
             RadioToggleInfo {
                 available: true,
                 enabled: true,
@@ -162,7 +163,7 @@ pub fn read_radios_state(bt_devices: &[BluetoothDeviceBattery]) -> (RadioToggleI
             RadioToggleInfo {
                 available: true,
                 enabled: false,
-                status_text: "Выключен".to_string(),
+                status_text: crate::i18n::pick("Выключен", "Off").to_string(),
                 can_toggle: true,
             }
         };
@@ -171,16 +172,20 @@ pub fn read_radios_state(bt_devices: &[BluetoothDeviceBattery]) -> (RadioToggleI
             RadioToggleInfo {
                 available: false,
                 enabled: false,
-                status_text: "Нет адаптера".to_string(),
+                status_text: crate::i18n::pick("Нет адаптера", "No adapter").to_string(),
                 can_toggle: false,
             }
         } else if bt_on {
             let status_text = if bt_devices.len() == 1 {
                 format!("{} · {}%", bt_devices[0].name, bt_devices[0].percent)
             } else if bt_devices.len() > 1 {
-                format!("Подключено: {}", bt_devices.len())
+                if crate::i18n::runtime_is_en() {
+                    format!("Connected: {}", bt_devices.len())
+                } else {
+                    format!("Подключено: {}", bt_devices.len())
+                }
             } else {
-                "Включён".to_string()
+                crate::i18n::pick("Включён", "On").to_string()
             };
             RadioToggleInfo {
                 available: true,
@@ -192,7 +197,7 @@ pub fn read_radios_state(bt_devices: &[BluetoothDeviceBattery]) -> (RadioToggleI
             RadioToggleInfo {
                 available: true,
                 enabled: false,
-                status_text: "Выключен".to_string(),
+                status_text: crate::i18n::pick("Выключен", "Off").to_string(),
                 can_toggle: true,
             }
         };
@@ -210,6 +215,7 @@ pub fn read_radios_state(bt_devices: &[BluetoothDeviceBattery]) -> (RadioToggleI
 /// Включает или выключает радио-модуль указанного типа (Wi-Fi / Bluetooth)
 #[cfg(windows)]
 fn set_radio_kind_state(kind: RadioKind, enable: bool) -> Result<(), String> {
+    let en = crate::i18n::runtime_is_en();
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
@@ -217,15 +223,32 @@ fn set_radio_kind_state(kind: RadioKind, enable: bool) -> Result<(), String> {
     if let Ok(req_op) = Radio::RequestAccessAsync() {
         if let Ok(access) = req_op.get() {
             if access != RadioAccessStatus::Allowed {
-                return Err("Нет системных прав для переключения радио-модуля".to_string());
+                return Err(if en {
+                    "No system permission to toggle radio adapter"
+                } else {
+                    "Нет системных прав для переключения радио-модуля"
+                }
+                .to_string());
             }
         }
     }
 
     let radios = Radio::GetRadiosAsync()
-        .map_err(|e| format!("Не удалось получить список адаптеров: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Failed to list adapters: {e}")
+            } else {
+                format!("Не удалось получить список адаптеров: {e}")
+            }
+        })?
         .get()
-        .map_err(|e| format!("Ошибка чтения адаптеров: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Failed to read adapters: {e}")
+            } else {
+                format!("Ошибка чтения адаптеров: {e}")
+            }
+        })?;
 
     let target_state = if enable {
         RadioState::On
@@ -241,20 +264,38 @@ fn set_radio_kind_state(kind: RadioKind, enable: bool) -> Result<(), String> {
         };
         if radio.Kind().ok() == Some(kind) {
             matched = true;
-            let op = radio
-                .SetStateAsync(target_state)
-                .map_err(|e| format!("Не удалось изменить состояние адаптера: {e}"))?;
-            let status = op
-                .get()
-                .map_err(|e| format!("Ошибка применения состояния: {e}"))?;
+            let op = radio.SetStateAsync(target_state).map_err(|e| {
+                if en {
+                    format!("Failed to change adapter state: {e}")
+                } else {
+                    format!("Не удалось изменить состояние адаптера: {e}")
+                }
+            })?;
+            let status = op.get().map_err(|e| {
+                if en {
+                    format!("Failed to apply adapter state: {e}")
+                } else {
+                    format!("Ошибка применения состояния: {e}")
+                }
+            })?;
             if status != RadioAccessStatus::Allowed {
-                return Err("Windows запретила переключение адаптера".to_string());
+                return Err(if en {
+                    "Windows denied changing the adapter state"
+                } else {
+                    "Windows запретила переключение адаптера"
+                }
+                .to_string());
             }
         }
     }
 
     if !matched {
-        return Err("Адаптер не найден в системе".to_string());
+        return Err(if en {
+            "Radio adapter not found on system"
+        } else {
+            "Адаптер не найден в системе"
+        }
+        .to_string());
     }
 
     Ok(())
@@ -273,7 +314,7 @@ pub fn toggle_wifi(enable: bool, bt_devices: &[BluetoothDeviceBattery]) -> Resul
     #[cfg(not(windows))]
     {
         let _ = (enable, bt_devices);
-        Err("Доступно только в Windows".to_string())
+        Err(crate::i18n::pick("Доступно только в Windows", "Available on Windows only").to_string())
     }
 }
 
@@ -292,6 +333,6 @@ pub fn toggle_bluetooth(
     #[cfg(not(windows))]
     {
         let _ = (enable, bt_devices);
-        Err("Доступно только в Windows".to_string())
+        Err(crate::i18n::pick("Доступно только в Windows", "Available on Windows only").to_string())
     }
 }

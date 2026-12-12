@@ -48,14 +48,15 @@ impl BrowserDownloadTracker {
             };
             let lower = name_str.to_lowercase();
 
+            let en = crate::i18n::runtime_is_en();
             let (clean_name, source) = if let Some(stem) = strip_suffix_ci(name_str, &lower, ".crdownload") {
-                (stem, "Браузер")
+                (stem, if en { "Browser" } else { "Браузер" })
             } else if let Some(stem) = strip_suffix_ci(name_str, &lower, ".opdownload") {
                 (stem, "Opera")
             } else if let Some(stem) = strip_suffix_ci(name_str, &lower, ".part") {
                 (stem, "Firefox")
             } else if let Some(stem) = strip_suffix_ci(name_str, &lower, ".download") {
-                (stem, "Загрузка")
+                (stem, if en { "Download" } else { "Загрузка" })
             } else {
                 continue;
             };
@@ -86,7 +87,12 @@ impl BrowserDownloadTracker {
                 .unwrap_or(true);
             if is_newer {
                 let display = if clean_name.starts_with("Unconfirmed ") {
-                    "Файл загружается".to_string()
+                    if en {
+                        "Downloading file..."
+                    } else {
+                        "Файл загружается"
+                    }
+                    .to_string()
                 } else {
                     clean_name.to_string()
                 };
@@ -98,7 +104,12 @@ impl BrowserDownloadTracker {
         self.prev_sizes.retain(|k, _| seen_keys.contains(k));
 
         let (_, key, packed, size) = best?;
-        let (source, name) = packed.split_once('|').unwrap_or(("Загрузка", &packed));
+        let fallback_src = if crate::i18n::runtime_is_en() {
+            "Download"
+        } else {
+            "Загрузка"
+        };
+        let (source, name) = packed.split_once('|').unwrap_or((fallback_src, &packed));
 
         let speed_bps = if let Some((prev_size, prev_time)) = self.prev_sizes.get(&key) {
             let dt = now_inst.duration_since(*prev_time).as_secs_f64();

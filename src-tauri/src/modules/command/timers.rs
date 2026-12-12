@@ -80,12 +80,16 @@ impl TimerState {
         let clamped_sec = duration_sec.clamp(1, 24 * 3600);
         let id = format!("tmr_{}", self.next_id.fetch_add(1, Ordering::Relaxed) + 1);
         let ends_at_ms = now_ms().saturating_add(clamped_sec * 1000);
+        let en = crate::i18n::app_is_en(app);
         let clean_label = if label.trim().is_empty() {
             if is_reminder {
-                "Напоминание".to_string()
+                if en { "Reminder" } else { "Напоминание" }
+            } else if en {
+                "Timer"
             } else {
-                "Таймер".to_string()
+                "Таймер"
             }
+            .to_string()
         } else {
             label.trim().to_string()
         };

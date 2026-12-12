@@ -611,7 +611,7 @@ fn read_thumbnail_data_url(
 fn normalize_source_name(raw: &str) -> String {
     let lower = raw.to_lowercase();
     if lower.contains("yandex") {
-        return "Яндекс Музыка".to_string();
+        return crate::i18n::pick("Яндекс Музыка", "Yandex Music").to_string();
     }
     if lower.contains("metrolist") {
         return "Metrolist".to_string();
@@ -635,7 +635,7 @@ fn normalize_source_name(raw: &str) -> String {
         return "Brave".to_string();
     }
     if lower.contains("zune") || lower.contains("mediaplayer") {
-        return "Медиаплеер".to_string();
+        return crate::i18n::pick("Медиаплеер", "Media Player").to_string();
     }
     if lower.contains("vlc") {
         return "VLC".to_string();
@@ -649,7 +649,7 @@ fn normalize_source_name(raw: &str) -> String {
 
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return "Медиа".to_string();
+        return crate::i18n::pick("Медиа", "Media").to_string();
     }
     let clean = trimmed
         .rsplit(['\\', '/'])

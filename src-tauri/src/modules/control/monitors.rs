@@ -138,8 +138,15 @@ pub fn list_monitors_brightness(include_wmi_probe: bool) -> Vec<MonitorBrightnes
                             || raw_desc.eq_ignore_ascii_case("Generic PnP Monitor")
                             || raw_desc.eq_ignore_ascii_case("Универсальный монитор PnP")
                         {
+                            let en = crate::i18n::runtime_is_en();
                             if is_primary {
-                                format!("Основной монитор ({display_num})")
+                                if en {
+                                    format!("Primary Monitor ({display_num})")
+                                } else {
+                                    format!("Основной монитор ({display_num})")
+                                }
+                            } else if en {
+                                format!("Monitor {display_num}")
                             } else {
                                 format!("Монитор {display_num}")
                             }
@@ -171,7 +178,7 @@ pub fn list_monitors_brightness(include_wmi_probe: bool) -> Vec<MonitorBrightnes
                     0,
                     MonitorBrightnessInfo {
                         id: "wmi:0".to_string(),
-                        name: "Экран ноутбука".to_string(),
+                        name: crate::i18n::pick("Экран ноутбука", "Laptop display").to_string(),
                         brightness: wmi_pct,
                         is_primary: true,
                         is_wmi: true,
@@ -192,6 +199,7 @@ pub fn list_monitors_brightness(include_wmi_probe: bool) -> Vec<MonitorBrightnes
 
 /// Устанавливает яркость конкретного монитора (`ddc:i:j` или `wmi:0`)
 pub fn set_single_monitor_brightness(monitor_id: &str, percent: u32) -> Result<u32, String> {
+    let en = crate::i18n::runtime_is_en();
     let clamped = percent.min(100);
 
     #[cfg(windows)]
@@ -200,7 +208,12 @@ pub fn set_single_monitor_brightness(monitor_id: &str, percent: u32) -> Result<u
             return if set_wmi_brightness(clamped) {
                 Ok(clamped)
             } else {
-                Err("Не удалось изменить яркость экрана ноутбука".to_string())
+                Err(if en {
+                    "Failed to change laptop display brightness"
+                } else {
+                    "Не удалось изменить яркость экрана ноутбука"
+                }
+                .to_string())
             };
         }
 
@@ -209,26 +222,55 @@ pub fn set_single_monitor_brightness(monitor_id: &str, percent: u32) -> Result<u
             let mon_idx: usize = parts
                 .next()
                 .and_then(|s| s.parse().ok())
-                .ok_or_else(|| "Неверный идентификатор монитора".to_string())?;
+                .ok_or_else(|| {
+                    if en {
+                        "Invalid monitor ID"
+                    } else {
+                        "Неверный идентификатор монитора"
+                    }
+                    .to_string()
+                })?;
             let phys_idx: usize = parts
                 .next()
                 .and_then(|s| s.parse().ok())
-                .ok_or_else(|| "Неверный индекс монитора".to_string())?;
+                .ok_or_else(|| {
+                    if en {
+                        "Invalid monitor index"
+                    } else {
+                        "Неверный индекс монитора"
+                    }
+                    .to_string()
+                })?;
 
             let hmonitors = list_hmonitors();
             let Some(&hmon) = hmonitors.get(mon_idx) else {
-                return Err("Монитор не найден".to_string());
+                return Err(if en {
+                    "Monitor not found"
+                } else {
+                    "Монитор не найден"
+                }
+                .to_string());
             };
 
             unsafe {
                 let mut count = 0u32;
                 if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0
                 {
-                    return Err("Не удалось получить доступ к монитору".to_string());
+                    return Err(if en {
+                        "Failed to access monitor"
+                    } else {
+                        "Не удалось получить доступ к монитору"
+                    }
+                    .to_string());
                 }
                 let mut phys = vec![PHYSICAL_MONITOR::default(); count as usize];
                 if GetPhysicalMonitorsFromHMONITOR(hmon, &mut phys).is_err() {
-                    return Err("Ошибка чтения физических мониторов".to_string());
+                    return Err(if en {
+                        "Failed to read physical monitors"
+                    } else {
+                        "Ошибка чтения физических мониторов"
+                    }
+                    .to_string());
                 }
 
                 let mut ok = false;
@@ -249,12 +291,22 @@ pub fn set_single_monitor_brightness(monitor_id: &str, percent: u32) -> Result<u
                 return if ok {
                     Ok(clamped)
                 } else {
-                    Err("Монитор отклонил изменение яркости (DDC/CI)".to_string())
+                    Err(if en {
+                        "Monitor rejected brightness change (DDC/CI)"
+                    } else {
+                        "Монитор отклонил изменение яркости (DDC/CI)"
+                    }
+                    .to_string())
                 };
             }
         }
 
-        Err("Неизвестный тип монитора".to_string())
+        Err(if en {
+            "Unknown monitor type"
+        } else {
+            "Неизвестный тип монитора"
+        }
+        .to_string())
     }
 
     #[cfg(not(windows))]

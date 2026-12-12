@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { getDefaultAppLanguage } from './i18n';
+import { getDefaultAppLanguage, tr } from './i18n';
 import type {
   AgentDecisionItem,
   AgentsSnapshotPayload,
@@ -620,7 +620,7 @@ export async function translateText(
   targetLang: string,
 ): Promise<TranslateResponse> {
   if (!isTauriEnv()) {
-    throw new Error('Перевод доступен в приложении Win Island');
+    throw new Error(tr('Перевод доступен в приложении Win Island', 'Translation is available inside Win Island'));
   }
   return invoke<TranslateResponse>('translate_text', {
     text,
@@ -666,7 +666,7 @@ export async function showChatWebview(
     return {
       provider_id: providerId,
       status: 'error',
-      message: 'Встроенный WebView2 доступен только внутри Win Island',
+      message: tr('Встроенный WebView2 доступен только внутри Win Island', 'Embedded WebView2 is only available inside Win Island'),
       current_url: null,
     };
   }
@@ -713,7 +713,7 @@ export async function geminiSendMessage(
   model?: string,
 ): Promise<void> {
   if (!isTauriEnv()) {
-    throw new Error('Gemini API доступен внутри Win Island');
+    throw new Error(tr('Gemini API доступен внутри Win Island', 'Gemini API is available inside Win Island'));
   }
   await invoke('gemini_send_message', { requestId, messages, model });
 }
@@ -986,7 +986,7 @@ export async function listenShelfAdded(
 export async function getNotesData(): Promise<NotesData> {
   if (!isTauriEnv()) {
     return {
-      folders: [{ id: 'general', name: 'Общее' }],
+      folders: [{ id: 'general', name: tr('Общее', 'General') }],
       notes: [],
     };
   }
@@ -1022,14 +1022,14 @@ export async function pickCustomShortcutEntry(): Promise<AppShortcut | null> {
 
 export async function toggleWifiRadio(enable: boolean): Promise<RadioToggleInfo> {
   if (!isTauriEnv()) {
-    throw new Error('Требуется среда Tauri');
+    throw new Error(tr('Требуется среда Tauri', 'Tauri runtime required'));
   }
   return invoke<RadioToggleInfo>('toggle_wifi_radio', { enable });
 }
 
 export async function toggleBluetoothRadio(enable: boolean): Promise<RadioToggleInfo> {
   if (!isTauriEnv()) {
-    throw new Error('Требуется среда Tauri');
+    throw new Error(tr('Требуется среда Tauri', 'Tauri runtime required'));
   }
   return invoke<RadioToggleInfo>('toggle_bluetooth_radio', { enable });
 }
@@ -1411,7 +1411,7 @@ export async function widgetsRunMacro(
   shell: 'powershell' | 'cmd' = 'powershell',
 ): Promise<MacroRunResult> {
   if (!isTauriEnv()) {
-    return { ok: false, output: 'Недоступно вне приложения' };
+    return { ok: false, output: tr('Недоступно вне приложения', 'Unavailable outside the app') };
   }
   return invoke<MacroRunResult>('widgets_run_macro', { command, shell });
 }

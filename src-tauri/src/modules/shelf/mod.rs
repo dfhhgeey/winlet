@@ -215,7 +215,11 @@ pub fn pick_multiple_files_dialog() -> Vec<String> {
         if let Ok(dialog) =
             CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
         {
-            let _ = dialog.SetTitle(w!("Выберите файлы для Полки"));
+            let _ = dialog.SetTitle(if crate::i18n::runtime_is_en() {
+                w!("Select files for Shelf")
+            } else {
+                w!("Выберите файлы для Полки")
+            });
             if let Ok(opts) = dialog.GetOptions() {
                 let _ = dialog.SetOptions(
                     opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM,
@@ -327,13 +331,25 @@ pub fn copy_shelf_file_to_clipboard(path: String) -> Result<(), String> {
 
 /// Показывает файл с Полки в Проводнике Windows
 #[tauri::command]
-pub fn reveal_shelf_file(path: String) -> Result<(), String> {
+pub fn reveal_shelf_file(app: AppHandle, path: String) -> Result<(), String> {
+    let en = crate::i18n::app_is_en(&app);
     if !Path::new(&path).exists() {
-        return Err("Файл не найден на диске".to_string());
+        return Err(if en {
+            "File not found on disk"
+        } else {
+            "Файл не найден на диске"
+        }
+        .to_string());
     }
     Command::new("explorer.exe")
         .arg(format!("/select,{path}"))
         .spawn()
-        .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Failed to open Explorer: {e}")
+            } else {
+                format!("Не удалось открыть Проводник: {e}")
+            }
+        })?;
     Ok(())
 }

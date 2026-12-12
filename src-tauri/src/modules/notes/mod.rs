@@ -35,27 +35,39 @@ pub struct NotesData {
 impl Default for NotesData {
     fn default() -> Self {
         let now = now_secs();
+        let en = crate::i18n::is_en_code(&crate::i18n::default_app_language())
+            || crate::i18n::runtime_is_en();
         Self {
             folders: vec![
                 NoteFolder {
                     id: "general".to_string(),
-                    name: "Общее".to_string(),
+                    name: if en { "General" } else { "Общее" }.to_string(),
                 },
                 NoteFolder {
                     id: "work".to_string(),
-                    name: "Работа".to_string(),
+                    name: if en { "Work" } else { "Работа" }.to_string(),
                 },
                 NoteFolder {
                     id: "ideas".to_string(),
-                    name: "Идеи".to_string(),
+                    name: if en { "Ideas" } else { "Идеи" }.to_string(),
                 },
             ],
             notes: vec![NoteItem {
                 id: "welcome_note".to_string(),
                 folder_id: "general".to_string(),
-                title: "Быстрая заметка".to_string(),
-                content_html: "<div>Здесь можно вести заметки по папкам, использовать <b>жирный</b>, <i>курсив</i>, списки и запускать таймер с кольцом в пилюле.</div>".to_string(),
-                plain_preview: "Здесь можно вести заметки по папкам, использовать жирный, курсив, списки...".to_string(),
+                title: if en { "Quick Note" } else { "Быстрая заметка" }.to_string(),
+                content_html: if en {
+                    "<div>Organize notes by folder, use <b>bold</b>, <i>italic</i>, checklists, and start a timer with a ring in the pill.</div>"
+                } else {
+                    "<div>Здесь можно вести заметки по папкам, использовать <b>жирный</b>, <i>курсив</i>, списки и запускать таймер с кольцом в пилюле.</div>"
+                }
+                .to_string(),
+                plain_preview: if en {
+                    "Organize notes by folder, use bold, italic, checklists..."
+                } else {
+                    "Здесь можно вести заметки по папкам, использовать жирный, курсив, списки..."
+                }
+                .to_string(),
                 pinned: false,
                 updated_at: now,
             }],
@@ -90,9 +102,11 @@ fn load_notes() -> NotesData {
     };
     let mut parsed = serde_json::from_str::<NotesData>(&raw).unwrap_or_default();
     if parsed.folders.is_empty() {
+        let en = crate::i18n::is_en_code(&crate::i18n::default_app_language())
+            || crate::i18n::runtime_is_en();
         parsed.folders.push(NoteFolder {
             id: "general".to_string(),
-            name: "Общее".to_string(),
+            name: if en { "General" } else { "Общее" }.to_string(),
         });
     }
     parsed

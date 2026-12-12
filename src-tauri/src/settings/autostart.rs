@@ -49,14 +49,26 @@ pub fn is_autostart_enabled() -> bool {
 pub fn set_autostart_registry(enabled: bool) -> Result<bool, String> {
     #[cfg(windows)]
     unsafe {
+        let en = crate::i18n::runtime_is_en();
         let mut hkey = HKEY::default();
         RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY_PATH, 0, KEY_SET_VALUE, &mut hkey)
             .ok()
-            .map_err(|e| format!("Не удалось открыть ветку реестра Run: {e}"))?;
+            .map_err(|e| {
+                if en {
+                    format!("Failed to open Run registry key: {e}")
+                } else {
+                    format!("Не удалось открыть ветку реестра Run: {e}")
+                }
+            })?;
 
         let result = if enabled {
-            let exe = std::env::current_exe()
-                .map_err(|e| format!("Не удалось определить путь к exe: {e}"))?;
+            let exe = std::env::current_exe().map_err(|e| {
+                if en {
+                    format!("Failed to determine exe path: {e}")
+                } else {
+                    format!("Не удалось определить путь к exe: {e}")
+                }
+            })?;
             let quoted = format!("\"{}\"", exe.to_string_lossy());
             let utf16: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes =
@@ -65,7 +77,13 @@ pub fn set_autostart_registry(enabled: bool) -> Result<bool, String> {
             RegSetValueExW(hkey, RUN_VALUE_NAME, 0, REG_SZ, Some(bytes))
                 .ok()
                 .map(|_| true)
-                .map_err(|e| format!("Не удалось записать ключ автозапуска: {e}"))
+                .map_err(|e| {
+                    if en {
+                        format!("Failed to write autostart value: {e}")
+                    } else {
+                        format!("Не удалось записать ключ автозапуска: {e}")
+                    }
+                })
         } else {
             let _ = RegDeleteValueW(hkey, RUN_VALUE_NAME);
             Ok(false)

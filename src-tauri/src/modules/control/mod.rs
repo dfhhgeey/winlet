@@ -161,12 +161,19 @@ pub async fn get_control_snapshot(app: AppHandle) -> Result<ControlSnapshot, Str
         }
     })
     .await
-    .map_err(|e| format!("Ошибка сбора данных управления: {e}"))
+    .map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Failed to gather control data: {e}")
+        } else {
+            format!("Ошибка сбора данных управления: {e}")
+        }
+    })
 }
 
 /// Быстрое обновление нагрузки ПК и списка аудиосессий (только пока открыта вкладка «Управление»)
 #[tauri::command]
 pub async fn get_control_live_metrics(app: AppHandle) -> Result<ControlLiveUpdate, String> {
+    let en = crate::i18n::app_is_en(&app);
     let cpu_hint = app
         .state::<StatsState>()
         .latest
@@ -200,11 +207,18 @@ pub async fn get_control_live_metrics(app: AppHandle) -> Result<ControlLiveUpdat
         }
     })
     .await
-    .map_err(|e| format!("Ошибка обновления метрик: {e}"))
+    .map_err(|e| {
+        if en {
+            format!("Failed to refresh metrics: {e}")
+        } else {
+            format!("Ошибка обновления метрик: {e}")
+        }
+    })
 }
 
 #[tauri::command]
 pub async fn toggle_wifi_radio(app: AppHandle, enable: bool) -> Result<RadioToggleInfo, String> {
+    let en = crate::i18n::app_is_en(&app);
     let bt_devices = app
         .state::<StatsState>()
         .latest
@@ -214,7 +228,13 @@ pub async fn toggle_wifi_radio(app: AppHandle, enable: bool) -> Result<RadioTogg
 
     tauri::async_runtime::spawn_blocking(move || toggle_wifi(enable, &bt_devices))
         .await
-        .map_err(|e| format!("Ошибка переключения Wi-Fi: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Failed to toggle Wi-Fi: {e}")
+            } else {
+                format!("Ошибка переключения Wi-Fi: {e}")
+            }
+        })?
 }
 
 #[tauri::command]
@@ -222,6 +242,7 @@ pub async fn toggle_bluetooth_radio(
     app: AppHandle,
     enable: bool,
 ) -> Result<RadioToggleInfo, String> {
+    let en = crate::i18n::app_is_en(&app);
     let bt_devices = app
         .state::<StatsState>()
         .latest
@@ -231,7 +252,13 @@ pub async fn toggle_bluetooth_radio(
 
     tauri::async_runtime::spawn_blocking(move || toggle_bluetooth(enable, &bt_devices))
         .await
-        .map_err(|e| format!("Ошибка переключения Bluetooth: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Failed to toggle Bluetooth: {e}")
+            } else {
+                format!("Ошибка переключения Bluetooth: {e}")
+            }
+        })?
 }
 
 #[tauri::command]
@@ -240,26 +267,45 @@ pub async fn set_monitor_brightness(monitor_id: String, percent: u32) -> Result<
         set_single_monitor_brightness(&monitor_id, percent)
     })
     .await
-    .map_err(|e| format!("Ошибка изменения яркости: {e}"))?
+    .map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Brightness change error: {e}")
+        } else {
+            format!("Ошибка изменения яркости: {e}")
+        }
+    })?
 }
 
 #[tauri::command]
 pub async fn set_app_session_volume(session_key: String, volume: u8) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || set_session_volume_by_key(&session_key, volume))
         .await
-        .map_err(|e| format!("Ошибка громкости приложения: {e}"))?
+        .map_err(|e| {
+            if crate::i18n::runtime_is_en() {
+                format!("App volume error: {e}")
+            } else {
+                format!("Ошибка громкости приложения: {e}")
+            }
+        })?
 }
 
 #[tauri::command]
 pub async fn toggle_app_session_mute(session_key: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || toggle_session_mute_by_key(&session_key))
         .await
-        .map_err(|e| format!("Ошибка отключения звука приложения: {e}"))?
+        .map_err(|e| {
+            if crate::i18n::runtime_is_en() {
+                format!("App mute error: {e}")
+            } else {
+                format!("Ошибка отключения звука приложения: {e}")
+            }
+        })?
 }
 
 /// Открывает системный раздел «Параметры Windows» по безопасному белому списку URI
 #[tauri::command]
 pub async fn open_windows_settings(uri: String) -> Result<(), String> {
+    let en = crate::i18n::runtime_is_en();
     let allowed = matches!(
         uri.as_str(),
         "ms-settings:network-wifi"
@@ -268,9 +314,20 @@ pub async fn open_windows_settings(uri: String) -> Result<(), String> {
             | "ms-settings:apps-volume"
     );
     if !allowed {
-        return Err("Недопустимый системный URI".to_string());
+        return Err(if en {
+            "Invalid system URI"
+        } else {
+            "Недопустимый системный URI"
+        }
+        .to_string());
     }
     tauri::async_runtime::spawn_blocking(move || open_shell_item(&uri))
         .await
-        .map_err(|e| format!("Не удалось открыть параметры Windows: {e}"))?
+        .map_err(|e| {
+            if en {
+                format!("Failed to open Windows Settings: {e}")
+            } else {
+                format!("Не удалось открыть параметры Windows: {e}")
+            }
+        })?
 }

@@ -1,3 +1,5 @@
+import { tr } from '../../core/i18n';
+
 export interface MathResult {
   expression: string;
   value: number;
@@ -236,25 +238,26 @@ export function tryEvaluateMath(raw: string): MathResult | null {
 interface UnitDef {
   category: 'length' | 'mass' | 'data' | 'speed' | 'time' | 'temp';
   label: string;
+  labelEn?: string;
   toBase: number;
 }
 
 const UNIT_ALIASES: Array<[string[], UnitDef]> = [
   // Длина (база: метр)
-  [['mm', 'мм', 'миллиметр', 'миллиметров'], { category: 'length', label: 'мм', toBase: 0.001 }],
-  [['cm', 'см', 'сантиметр', 'сантиметров'], { category: 'length', label: 'см', toBase: 0.01 }],
-  [['m', 'м', 'метр', 'метра', 'метров'], { category: 'length', label: 'м', toBase: 1 }],
-  [['km', 'км', 'километр', 'километра', 'километров'], { category: 'length', label: 'км', toBase: 1000 }],
+  [['mm', 'мм', 'миллиметр', 'миллиметров'], { category: 'length', label: 'мм', labelEn: 'mm', toBase: 0.001 }],
+  [['cm', 'см', 'сантиметр', 'сантиметров'], { category: 'length', label: 'см', labelEn: 'cm', toBase: 0.01 }],
+  [['m', 'м', 'метр', 'метра', 'метров'], { category: 'length', label: 'м', labelEn: 'm', toBase: 1 }],
+  [['km', 'км', 'километр', 'километра', 'километров'], { category: 'length', label: 'км', labelEn: 'km', toBase: 1000 }],
   [['in', 'inch', 'inches', 'дюйм', 'дюйма', 'дюймов'], { category: 'length', label: 'in', toBase: 0.0254 }],
   [['ft', 'foot', 'feet', 'фут', 'фута', 'футов'], { category: 'length', label: 'ft', toBase: 0.3048 }],
   [['yd', 'yard', 'yards', 'ярд', 'ярда', 'ярдов'], { category: 'length', label: 'yd', toBase: 0.9144 }],
   [['mi', 'mile', 'miles', 'миля', 'мили', 'миль'], { category: 'length', label: 'mi', toBase: 1609.344 }],
 
   // Масса (база: грамм)
-  [['mg', 'мг'], { category: 'mass', label: 'мг', toBase: 0.001 }],
-  [['g', 'г', 'гр', 'грамм', 'граммов'], { category: 'mass', label: 'г', toBase: 1 }],
-  [['kg', 'кг', 'килограмм', 'килограммов'], { category: 'mass', label: 'кг', toBase: 1000 }],
-  [['t', 'т', 'тонна', 'тонн'], { category: 'mass', label: 'т', toBase: 1_000_000 }],
+  [['mg', 'мг'], { category: 'mass', label: 'мг', labelEn: 'mg', toBase: 0.001 }],
+  [['g', 'г', 'гр', 'грамм', 'граммов'], { category: 'mass', label: 'г', labelEn: 'g', toBase: 1 }],
+  [['kg', 'кг', 'килограмм', 'килограммов'], { category: 'mass', label: 'кг', labelEn: 'kg', toBase: 1000 }],
+  [['t', 'т', 'тонна', 'тонн'], { category: 'mass', label: 'т', labelEn: 't', toBase: 1_000_000 }],
   [['oz', 'унция', 'унций'], { category: 'mass', label: 'oz', toBase: 28.349523 }],
   [['lb', 'lbs', 'фунт', 'фунта', 'фунтов'], { category: 'mass', label: 'lb', toBase: 453.59237 }],
 
@@ -266,22 +269,26 @@ const UNIT_ALIASES: Array<[string[], UnitDef]> = [
   [['tb', 'тб', 'терабайт'], { category: 'data', label: 'TB', toBase: 1024 ** 4 }],
 
   // Скорость (база: м/с)
-  [['m/s', 'ms', 'м/с'], { category: 'speed', label: 'м/с', toBase: 1 }],
-  [['km/h', 'kmh', 'kph', 'км/ч', 'кмч'], { category: 'speed', label: 'км/ч', toBase: 1 / 3.6 }],
+  [['m/s', 'ms', 'м/с'], { category: 'speed', label: 'м/с', labelEn: 'm/s', toBase: 1 }],
+  [['km/h', 'kmh', 'kph', 'км/ч', 'кмч'], { category: 'speed', label: 'км/ч', labelEn: 'km/h', toBase: 1 / 3.6 }],
   [['mph', 'миль/ч'], { category: 'speed', label: 'mph', toBase: 0.44704 }],
-  [['kn', 'knot', 'knots', 'узел', 'узлов'], { category: 'speed', label: 'узл', toBase: 0.514444 }],
+  [['kn', 'knot', 'knots', 'узел', 'узлов'], { category: 'speed', label: 'узл', labelEn: 'kn', toBase: 0.514444 }],
 
   // Время (база: секунда)
-  [['s', 'sec', 'с', 'сек', 'секунд'], { category: 'time', label: 'с', toBase: 1 }],
-  [['min', 'мин', 'минут'], { category: 'time', label: 'мин', toBase: 60 }],
-  [['h', 'hr', 'hour', 'hours', 'ч', 'час', 'часов'], { category: 'time', label: 'ч', toBase: 3600 }],
-  [['d', 'day', 'days', 'д', 'дн', 'день', 'дней'], { category: 'time', label: 'дн', toBase: 86400 }],
+  [['s', 'sec', 'с', 'сек', 'секунд'], { category: 'time', label: 'с', labelEn: 's', toBase: 1 }],
+  [['min', 'мин', 'минут'], { category: 'time', label: 'мин', labelEn: 'min', toBase: 60 }],
+  [['h', 'hr', 'hour', 'hours', 'ч', 'час', 'часов'], { category: 'time', label: 'ч', labelEn: 'h', toBase: 3600 }],
+  [['d', 'day', 'days', 'д', 'дн', 'день', 'дней'], { category: 'time', label: 'дн', labelEn: 'd', toBase: 86400 }],
 
   // Температура
   [['c', '°c', 'celsius', 'цельсий', 'цельсия'], { category: 'temp', label: '°C', toBase: 0 }],
   [['f', '°f', 'fahrenheit', 'фаренгейт', 'фаренгейта'], { category: 'temp', label: '°F', toBase: 1 }],
   [['k', 'kelvin', 'кельвин', 'кельвина'], { category: 'temp', label: 'K', toBase: 2 }],
 ];
+
+function unitLabel(def: UnitDef): string {
+  return def.labelEn ? tr(def.label, def.labelEn) : def.label;
+}
 
 const UNIT_MAP = new Map<string, UnitDef>();
 for (const [aliases, def] of UNIT_ALIASES) {
@@ -317,10 +324,12 @@ export function tryConvertUnit(raw: string): UnitResult | null {
   }
 
   const rawNumber = formatSmartNumber(Number(result.toFixed(4)));
+  const fromUnit = unitLabel(fromDef);
+  const toUnit = unitLabel(toDef);
   return {
-    fromLabel: `${formatSmartNumber(amount)} ${fromDef.label}`,
-    toLabel: toDef.label,
-    formatted: `${rawNumber} ${toDef.label}`,
+    fromLabel: `${formatSmartNumber(amount)} ${fromUnit}`,
+    toLabel: toUnit,
+    formatted: `${rawNumber} ${toUnit}`,
     rawNumber,
   };
 }
@@ -453,12 +462,17 @@ export function parseTimerQuery(raw: string): TimerQuery | null {
         target.setDate(target.getDate() + 1);
       }
       const durationSec = Math.max(1, Math.round((target.getTime() - now.getTime()) / 1000));
-      const label = (atTime[3] ?? '').trim() || `Напоминание на ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const hhmm = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const label =
+        (atTime[3] ?? '').trim() || tr(`Напоминание на ${hhmm}`, `Reminder at ${hhmm}`);
       return {
         durationSec,
         label,
         isReminder: true,
-        summary: `В ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} (через ${formatTimerHuman(durationSec)})`,
+        summary: tr(
+          `В ${hhmm} (через ${formatTimerHuman(durationSec)})`,
+          `At ${hhmm} (in ${formatTimerHuman(durationSec)})`,
+        ),
       };
     }
   }
@@ -472,9 +486,9 @@ export function parseTimerQuery(raw: string): TimerQuery | null {
     if (seconds > 0) {
       return {
         durationSec: seconds,
-        label: rest || 'Напоминание',
+        label: rest || tr('Напоминание', 'Reminder'),
         isReminder: true,
-        summary: `Через ${formatTimerHuman(seconds)}`,
+        summary: tr(`Через ${formatTimerHuman(seconds)}`, `In ${formatTimerHuman(seconds)}`),
       };
     }
   }
@@ -484,11 +498,12 @@ export function parseTimerQuery(raw: string): TimerQuery | null {
   if (timerCmd) {
     const { seconds, rest } = parseDurationTokens(timerCmd[1]);
     if (seconds > 0) {
+      const h = formatTimerHuman(seconds);
       return {
         durationSec: seconds,
-        label: rest || `Таймер ${formatTimerHuman(seconds)}`,
+        label: rest || tr(`Таймер ${h}`, `Timer ${h}`),
         isReminder: false,
-        summary: `Отсчёт ${formatTimerHuman(seconds)}`,
+        summary: tr(`Отсчёт ${h}`, `Countdown ${h}`),
       };
     }
   }

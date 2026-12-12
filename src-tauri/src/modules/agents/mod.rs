@@ -179,8 +179,9 @@ fn opencode_plugin_path() -> PathBuf {
 /// PowerShell 5.1 по умолчанию шлёт строки в Latin-1 (превращая кириллицу в ????),
 /// поэтому в команде явно кодируем JSON в UTF-8 байты.
 fn build_antigravity_hook_snippet(port: u16) -> String {
+    let detail = crate::i18n::pick("Выполняет задачу", "Working on task");
     format!(
-        r#"$b = [System.Text.Encoding]::UTF8.GetBytes('{{"agent":"antigravity","state":"working","detail":"Выполняет задачу"}}'); Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:{port}/hook/status" -ContentType "application/json; charset=utf-8" -Body $b"#
+        r#"$b = [System.Text.Encoding]::UTF8.GetBytes('{{"agent":"antigravity","state":"working","detail":"{detail}"}}'); Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:{port}/hook/status" -ContentType "application/json; charset=utf-8" -Body $b"#
     )
 }
 
@@ -205,6 +206,13 @@ fn decode_body_utf8_or_cp1251(bytes: &[u8]) -> String {
 }
 
 fn build_opencode_plugin_source(port: u16) -> String {
+    let en = crate::i18n::runtime_is_en();
+    let d_done_status = if en { "Task completed" } else { "Задача завершена" };
+    let d_working = if en { "Working on task" } else { "Работает над задачей" };
+    let d_idle = if en { "Ready, waiting for next prompt" } else { "Готово, ждёт следующего запроса" };
+    let d_err = if en { "Session error" } else { "Ошибка сессии" };
+    let d_tool = if en { "tool" } else { "инструмент" };
+    let d_running = if en { "Running: " } else { "Выполняет: " };
     format!(
         r#"// Win Island — локальный хук-плагин для OpenCode (Этап 18)
 // Автоматически отправляет статусы работы и запросы подтверждения на остров Win Island.
@@ -238,31 +246,31 @@ export const WinIslandPlugin = async ({{ directory }}) => {{
         await postJson("/hook/status", {{
           agent: "opencode",
           state: st === "idle" ? "done" : "working",
-          detail: st === "idle" ? "Задача завершена" : "Работает над задачей",
+          detail: st === "idle" ? "{d_done_status}" : "{d_working}",
           cwd: directory,
         }});
       }} else if (type === "session.idle") {{
         await postJson("/hook/status", {{
           agent: "opencode",
           state: "done",
-          detail: "Готово, ждёт следующего запроса",
+          detail: "{d_idle}",
           cwd: directory,
         }});
       }} else if (type === "session.error") {{
         await postJson("/hook/status", {{
           agent: "opencode",
           state: "error",
-          detail: String(event?.properties?.error || "Ошибка сессии"),
+          detail: String(event?.properties?.error || "{d_err}"),
           cwd: directory,
         }});
       }}
     }},
     "tool.execute.before": async (input) => {{
-      const toolName = input?.tool || "инструмент";
+      const toolName = input?.tool || "{d_tool}";
       await postJson("/hook/status", {{
         agent: "opencode",
         state: "working",
-        detail: "Выполняет: " + toolName,
+        detail: "{d_running}" + toolName,
         cwd: directory,
       }});
     }},
@@ -441,14 +449,16 @@ fn handle_hook_connection(
             } else if !req.title.trim().is_empty() {
                 req.title.trim().to_string()
             } else {
+                let en = crate::i18n::app_is_en(app);
                 match state.as_str() {
-                    "thinking" => "Анализирует задачу…".to_string(),
-                    "working" => "Выполняет действия…".to_string(),
-                    "waiting" => "Ждёт подтверждения".to_string(),
-                    "done" => "Задача завершена".to_string(),
-                    "error" => "Ошибка выполнения".to_string(),
-                    _ => "В ожидании".to_string(),
+                    "thinking" => if en { "Analyzing task…" } else { "Анализирует задачу…" },
+                    "working" => if en { "Performing actions…" } else { "Выполняет действия…" },
+                    "waiting" => if en { "Waiting for approval" } else { "Ждёт подтверждения" },
+                    "done" => if en { "Task completed" } else { "Задача завершена" },
+                    "error" => if en { "Execution error" } else { "Ошибка выполнения" },
+                    _ => if en { "Idle" } else { "В ожидании" },
                 }
+                .to_string()
             };
 
             let item = AgentStatusItem {
@@ -512,8 +522,15 @@ fn handle_hook_connection(
                 "approve".to_string()
             };
             let title = if req.title.trim().is_empty() {
+                let en = crate::i18n::app_is_en(app);
                 if kind == "choice" {
-                    format!("{label}: выберите вариант")
+                    if en {
+                        format!("{label}: choose an option")
+                    } else {
+                        format!("{label}: выберите вариант")
+                    }
+                } else if en {
+                    format!("{label} requests permission")
                 } else {
                     format!("{label} запрашивает разрешение")
                 }
@@ -624,11 +641,19 @@ pub fn resolve_agent_decision(
         }
 
         if let Some(item) = removed {
+            let en = crate::i18n::app_is_en(&app);
             let outcome_label = match decision.as_str() {
-                "allow" => "Разрешено".to_string(),
-                "deny" => "Запрещено".to_string(),
-                "select" => format!("Выбрано: {}", selected.clone().unwrap_or_default()),
-                _ => "Отменено".to_string(),
+                "allow" => if en { "Allowed" } else { "Разрешено" }.to_string(),
+                "deny" => if en { "Denied" } else { "Запрещено" }.to_string(),
+                "select" => {
+                    let sel = selected.clone().unwrap_or_default();
+                    if en {
+                        format!("Selected: {sel}")
+                    } else {
+                        format!("Выбрано: {sel}")
+                    }
+                }
+                _ => if en { "Cancelled" } else { "Отменено" }.to_string(),
             };
             guard.history.insert(
                 0,
@@ -682,12 +707,24 @@ pub fn install_opencode_plugin(
         .lock()
         .map(|g| g.port)
         .unwrap_or(AGENTS_HOOK_PORT);
+    let en = crate::i18n::app_is_en(&app);
     let path = opencode_plugin_path();
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку плагина: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            if en {
+                format!("Failed to create plugin directory: {e}")
+            } else {
+                format!("Не удалось создать папку плагина: {e}")
+            }
+        })?;
     }
-    fs::write(&path, build_opencode_plugin_source(port))
-        .map_err(|e| format!("Не удалось записать плагин OpenCode: {e}"))?;
+    fs::write(&path, build_opencode_plugin_source(port)).map_err(|e| {
+        if en {
+            format!("Failed to write OpenCode plugin: {e}")
+        } else {
+            format!("Не удалось записать плагин OpenCode: {e}")
+        }
+    })?;
 
     let snap = state
         .inner
@@ -703,9 +740,16 @@ pub fn uninstall_opencode_plugin(
     app: AppHandle,
     state: State<'_, AgentsBridgeState>,
 ) -> Result<AgentsSnapshotPayload, String> {
+    let en = crate::i18n::app_is_en(&app);
     let path = opencode_plugin_path();
     if path.exists() {
-        fs::remove_file(&path).map_err(|e| format!("Не удалось удалить плагин OpenCode: {e}"))?;
+        fs::remove_file(&path).map_err(|e| {
+            if en {
+                format!("Failed to remove OpenCode plugin: {e}")
+            } else {
+                format!("Не удалось удалить плагин OpenCode: {e}")
+            }
+        })?;
     }
     let snap = state
         .inner

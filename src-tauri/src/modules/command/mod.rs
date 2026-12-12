@@ -123,12 +123,17 @@ pub async fn toggle_command_palette_inner(app: AppHandle) -> Result<(), String> 
         remember_foreground_window(&app, &island);
     }
 
+    let en = crate::i18n::app_is_en(&app);
     let win = WebviewWindowBuilder::new(
         &app,
         PALETTE_LABEL,
         WebviewUrl::App("index.html?mode=command".into()),
     )
-    .title("Командная строка — Win Island")
+    .title(if en {
+        "Command Palette — Win Island"
+    } else {
+        "Командная строка — Win Island"
+    })
     .inner_size(PALETTE_WIDTH, PALETTE_HEIGHT)
     .resizable(false)
     .decorations(false)
@@ -139,7 +144,13 @@ pub async fn toggle_command_palette_inner(app: AppHandle) -> Result<(), String> 
     .focused(true)
     .visible(true)
     .build()
-    .map_err(|e| format!("Не удалось открыть командную строку: {e}"))?;
+    .map_err(|e| {
+        if en {
+            format!("Failed to open Command Palette: {e}")
+        } else {
+            format!("Не удалось открыть командную строку: {e}")
+        }
+    })?;
 
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -204,11 +215,18 @@ pub async fn launch_command_path(
 ) -> Result<(), String> {
     hide_palette_window(&app);
 
+    let en = crate::i18n::app_is_en(&app);
     if reveal_in_folder.unwrap_or(false) && Path::new(&path).exists() {
         let _ = Command::new("explorer.exe")
             .arg(format!("/select,{path}"))
             .spawn()
-            .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
+            .map_err(|e| {
+                if en {
+                    format!("Failed to open Explorer: {e}")
+                } else {
+                    format!("Не удалось открыть Проводник: {e}")
+                }
+            })?;
         return Ok(());
     }
 

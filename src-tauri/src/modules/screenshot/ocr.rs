@@ -11,7 +11,11 @@ pub fn recognize_rgba_text(width: u32, height: u32, rgba: &[u8]) -> Result<Strin
     };
 
     if width == 0 || height == 0 || rgba.len() < (width as usize) * (height as usize) * 4 {
-        return Err("Некорректные данные изображения для OCR".to_string());
+        return Err(crate::i18n::pick(
+            "Некорректные данные изображения для OCR",
+            "Invalid image data for OCR",
+        )
+        .to_string());
     }
 
     // Небольшой апскейл 2x улучшает распознавание мелкого шрифта интерфейса
@@ -103,12 +107,13 @@ pub fn recognize_rgba_text(width: u32, height: u32, rgba: &[u8]) -> Result<Strin
             }
         }
 
-        // Сортируем: ru*, потом en*, потом остальные
+        // Сортируем языки с приоритетом активного языка (en/ru)
+        let en = crate::i18n::runtime_is_en();
         lang_tags.sort_by_key(|tag| {
             let lower = tag.to_lowercase();
-            if lower.starts_with("ru") {
+            if lower.starts_with(if en { "en" } else { "ru" }) {
                 0
-            } else if lower.starts_with("en") {
+            } else if lower.starts_with(if en { "ru" } else { "en" }) {
                 1
             } else {
                 2
@@ -131,7 +136,13 @@ pub fn recognize_rgba_text(width: u32, height: u32, rgba: &[u8]) -> Result<Strin
         Ok(String::new())
     };
 
-    let res = run().map_err(|e| format!("Ошибка Windows OCR: {e}"));
+    let res = run().map_err(|e| {
+        if crate::i18n::runtime_is_en() {
+            format!("Windows OCR error: {e}")
+        } else {
+            format!("Ошибка Windows OCR: {e}")
+        }
+    });
 
     if need_uninit {
         unsafe {
@@ -144,5 +155,9 @@ pub fn recognize_rgba_text(width: u32, height: u32, rgba: &[u8]) -> Result<Strin
 
 #[cfg(not(windows))]
 pub fn recognize_rgba_text(_width: u32, _height: u32, _rgba: &[u8]) -> Result<String, String> {
-    Err("Windows OCR доступен только на Windows".to_string())
+    Err(crate::i18n::pick(
+        "Windows OCR доступен только на Windows",
+        "Windows OCR is only available on Windows",
+    )
+    .to_string())
 }
