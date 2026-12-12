@@ -534,11 +534,16 @@ fn handle_clipboard_update(app: &AppHandle) {
             let Ok(image_path) = save_image_png(&id, &rgba, width, height) else {
                 return;
             };
+            let en = crate::i18n::app_is_en(app);
             let entry = ClipboardEntry {
                 id,
                 kind: "image".to_string(),
                 text: None,
-                preview: format!("Изображение {width}×{height}"),
+                preview: if en {
+                    format!("Image {width}×{height}")
+                } else {
+                    format!("Изображение {width}×{height}")
+                },
                 image_path: Some(image_path),
                 file_path: None,
                 duration_sec: None,
@@ -563,7 +568,10 @@ pub fn write_text_to_clipboard_opts(text: &str, suppress: bool) -> Result<(), St
     #[cfg(windows)]
     {
         if !open_clipboard_with_retry() {
-            return Err("Не удалось открыть буфер обмена".to_string());
+            return Err(
+                crate::i18n::pick("Не удалось открыть буфер обмена", "Failed to open clipboard")
+                    .to_string(),
+            );
         }
 
         let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
@@ -613,7 +621,10 @@ pub fn read_clipboard_text_now() -> Result<Option<String>, String> {
     #[cfg(windows)]
     {
         if !open_clipboard_with_retry() {
-            return Err("Не удалось открыть буфер обмена".to_string());
+            return Err(
+                crate::i18n::pick("Не удалось открыть буфер обмена", "Failed to open clipboard")
+                    .to_string(),
+            );
         }
         let text = read_clipboard_text();
         unsafe {
@@ -633,7 +644,10 @@ pub fn read_clipboard_image_png_now() -> Result<Option<Vec<u8>>, String> {
     #[cfg(windows)]
     {
         if !open_clipboard_with_retry() {
-            return Err("Не удалось открыть буфер обмена".to_string());
+            return Err(
+                crate::i18n::pick("Не удалось открыть буфер обмена", "Failed to open clipboard")
+                    .to_string(),
+            );
         }
         let dib = read_clipboard_bytes(CF_DIBV5).or_else(|| read_clipboard_bytes(CF_DIB));
         unsafe {
@@ -663,7 +677,11 @@ pub fn write_rgba_to_clipboard(
     suppress: bool,
 ) -> Result<(), String> {
     if width == 0 || height == 0 || rgba.len() < width as usize * height as usize * 4 {
-        return Err("Некорректные размеры изображения для буфера обмена".to_string());
+        return Err(crate::i18n::pick(
+            "Некорректные размеры изображения для буфера обмена",
+            "Invalid image dimensions for clipboard",
+        )
+        .to_string());
     }
     if suppress {
         suppress_capture_for(650);
@@ -685,7 +703,10 @@ pub fn write_rgba_to_clipboard(
         header.biSizeImage = pixel_bytes as u32;
 
         if !open_clipboard_with_retry() {
-            return Err("Не удалось открыть буфер обмена".to_string());
+            return Err(
+                crate::i18n::pick("Не удалось открыть буфер обмена", "Failed to open clipboard")
+                    .to_string(),
+            );
         }
 
         let res = unsafe {
@@ -745,7 +766,9 @@ pub fn write_png_file_to_clipboard(path: &Path) -> Result<(), String> {
 /// Помещает путь к файлу (например, MP4-запись экрана) в буфер обмена в формате CF_HDROP
 pub fn write_file_to_clipboard(path: &Path, suppress: bool) -> Result<(), String> {
     if !path.exists() {
-        return Err("Файл не найден на диске".to_string());
+        return Err(
+            crate::i18n::pick("Файл не найден на диске", "File not found on disk").to_string(),
+        );
     }
     if suppress {
         suppress_capture_for(650);
@@ -769,7 +792,10 @@ pub fn write_file_to_clipboard(path: &Path, suppress: bool) -> Result<(), String
         drop_files.fWide = windows::Win32::Foundation::BOOL(1);
 
         if !open_clipboard_with_retry() {
-            return Err("Не удалось открыть буфер обмена".to_string());
+            return Err(
+                crate::i18n::pick("Не удалось открыть буфер обмена", "Failed to open clipboard")
+                    .to_string(),
+            );
         }
 
         let res = unsafe {

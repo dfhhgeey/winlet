@@ -1,3 +1,5 @@
+import { tr } from '../../core/i18n';
+
 export type TextTransformId =
   | 'upper'
   | 'lower'
@@ -112,7 +114,7 @@ function dedupeLines(text: string): { text: string; removed: number } {
 
 function formatJsonError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  return `Некорректный JSON: ${raw}`;
+  return `${tr('Некорректный JSON', 'Invalid JSON')}: ${raw}`;
 }
 
 function encodeBase64Utf8(text: string): string {
@@ -129,17 +131,17 @@ function encodeBase64Utf8(text: string): string {
 function decodeBase64Utf8(raw: string): string {
   let cleaned = raw.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   if (!cleaned) {
-    throw new Error('Пустая строка Base64');
+    throw new Error(tr('Пустая строка Base64', 'Empty Base64 input'));
   }
   const mod = cleaned.length % 4;
   if (mod === 1) {
-    throw new Error('Некорректная длина строки Base64');
+    throw new Error(tr('Некорректная длина строки Base64', 'Invalid Base64 string length'));
   }
   if (mod > 0) {
     cleaned += '='.repeat(4 - mod);
   }
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned)) {
-    throw new Error('Строка содержит недопустимые символы Base64');
+    throw new Error(tr('Строка содержит недопустимые символы Base64', 'Invalid Base64 characters'));
   }
 
   const binary = atob(cleaned);
@@ -360,7 +362,7 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
     return {
       ok: false,
       text,
-      message: 'Сначала введите или вставьте текст',
+      message: tr('Сначала введите или вставьте текст', 'Enter or paste text first'),
       changed: false,
     };
   }
@@ -368,38 +370,38 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
   switch (id) {
     case 'upper': {
       const next = text.toLocaleUpperCase('ru-RU');
-      return { ok: true, text: next, message: 'Регистр: ВЕРХНИЙ', changed: next !== text };
+      return { ok: true, text: next, message: tr('Регистр: ВЕРХНИЙ', 'Case: UPPER'), changed: next !== text };
     }
     case 'lower': {
       const next = text.toLocaleLowerCase('ru-RU');
-      return { ok: true, text: next, message: 'Регистр: нижний', changed: next !== text };
+      return { ok: true, text: next, message: tr('Регистр: нижний', 'Case: lower'), changed: next !== text };
     }
     case 'title': {
       const next = toTitleCase(text);
-      return { ok: true, text: next, message: 'Регистр: Каждое Слово', changed: next !== text };
+      return { ok: true, text: next, message: tr('Регистр: Каждое Слово', 'Case: Title Case'), changed: next !== text };
     }
     case 'sentence': {
       const next = toSentenceCase(text);
-      return { ok: true, text: next, message: 'Регистр: Как в предложении', changed: next !== text };
+      return { ok: true, text: next, message: tr('Регистр: Как в предложении', 'Case: Sentence'), changed: next !== text };
     }
     case 'strip_breaks': {
       const next = removeLineBreaks(text);
-      return { ok: true, text: next, message: 'Переносы строк убраны', changed: next !== text };
+      return { ok: true, text: next, message: tr('Переносы строк убраны', 'Line breaks removed'), changed: next !== text };
     }
     case 'strip_spaces': {
       const next = removeExtraSpaces(text);
-      return { ok: true, text: next, message: 'Лишние пробелы убраны', changed: next !== text };
+      return { ok: true, text: next, message: tr('Лишние пробелы убраны', 'Extra spaces removed'), changed: next !== text };
     }
     case 'strip_empty_lines': {
       const next = removeEmptyLines(text);
-      return { ok: true, text: next, message: 'Пустые строки удалены', changed: next !== text };
+      return { ok: true, text: next, message: tr('Пустые строки удалены', 'Empty lines removed'), changed: next !== text };
     }
     case 'sort_lines': {
       const { text: next, desc } = sortLinesSmart(text);
       return {
         ok: true,
         text: next,
-        message: desc ? 'Строки отсортированы (Я→А)' : 'Строки отсортированы (А→Я)',
+        message: desc ? tr('Строки отсортированы (Я→А)', 'Sorted descending (Z→A)') : tr('Строки отсортированы (А→Я)', 'Sorted ascending (A→Z)'),
         changed: next !== text,
       };
     }
@@ -408,7 +410,7 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
       return {
         ok: true,
         text: next,
-        message: removed > 0 ? `Удалено дублей: ${removed}` : 'Дубликатов строк не найдено',
+        message: removed > 0 ? `${tr('Удалено дублей', 'Duplicates removed')}: ${removed}` : tr('Дубликатов строк не найдено', 'No duplicate lines found'),
         changed: next !== text,
       };
     }
@@ -416,7 +418,7 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
       try {
         const parsed: unknown = JSON.parse(text);
         const next = JSON.stringify(parsed, null, 2);
-        return { ok: true, text: next, message: 'JSON отформатирован', changed: next !== text };
+        return { ok: true, text: next, message: tr('JSON отформатирован', 'JSON formatted'), changed: next !== text };
       } catch (err) {
         return { ok: false, text, message: formatJsonError(err), changed: false };
       }
@@ -425,7 +427,7 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
       try {
         const parsed: unknown = JSON.parse(text);
         const next = JSON.stringify(parsed);
-        return { ok: true, text: next, message: 'JSON свёрнут в строку', changed: next !== text };
+        return { ok: true, text: next, message: tr('JSON свёрнут в строку', 'JSON minified'), changed: next !== text };
       } catch (err) {
         return { ok: false, text, message: formatJsonError(err), changed: false };
       }
@@ -433,12 +435,12 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
     case 'b64_encode': {
       try {
         const next = encodeBase64Utf8(text);
-        return { ok: true, text: next, message: 'Закодировано в Base64 (UTF-8)', changed: next !== text };
+        return { ok: true, text: next, message: tr('Закодировано в Base64 (UTF-8)', 'Encoded to Base64 (UTF-8)'), changed: next !== text };
       } catch (err) {
         return {
           ok: false,
           text,
-          message: `Ошибка кодирования Base64: ${String(err)}`,
+          message: `${tr('Ошибка кодирования Base64', 'Base64 encode error')}: ${String(err)}`,
           changed: false,
         };
       }
@@ -446,27 +448,27 @@ export function applyTextTransform(id: TextTransformId, text: string): Transform
     case 'b64_decode': {
       try {
         const next = decodeBase64Utf8(text);
-        return { ok: true, text: next, message: 'Декодировано из Base64 (UTF-8)', changed: next !== text };
+        return { ok: true, text: next, message: tr('Декодировано из Base64 (UTF-8)', 'Decoded from Base64 (UTF-8)'), changed: next !== text };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return {
           ok: false,
           text,
-          message: `Ошибка декодирования Base64: ${msg}`,
+          message: `${tr('Ошибка декодирования Base64', 'Base64 decode error')}: ${msg}`,
           changed: false,
         };
       }
     }
     case 'translit': {
       const { text: next, direction } = transliterateAuto(text);
-      return { ok: true, text: next, message: `Транслит (${direction})`, changed: next !== text };
+      return { ok: true, text: next, message: `${tr('Транслит', 'Transliterated')} (${direction})`, changed: next !== text };
     }
     case 'fix_layout': {
       const { text: next, direction } = fixKeyboardLayoutAuto(text);
       return {
         ok: true,
         text: next,
-        message: `Раскладка исправлена (${direction})`,
+        message: `${tr('Раскладка исправлена', 'Layout fixed')} (${direction})`,
         changed: next !== text,
       };
     }

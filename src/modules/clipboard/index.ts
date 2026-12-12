@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { ClipboardConfig, ClipboardEntry } from '../../core/types';
 import { icons } from '../../ui/icons';
 
@@ -16,9 +17,9 @@ function escapeHtml(text: string): string {
 // Форматирует время создания записи для отображения в списке
 function formatRelativeTime(createdAtSec: number): string {
   const diffSec = Math.max(0, Math.floor(Date.now() / 1000) - createdAtSec);
-  if (diffSec < 60) return 'только что';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} мин назад`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} ч назад`;
+  if (diffSec < 60) return tr('только что', 'just now');
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} ${tr('мин назад', 'm ago')}`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} ${tr('ч назад', 'h ago')}`;
 
   const date = new Date(createdAtSec * 1000);
   const dd = String(date.getDate()).padStart(2, '0');
@@ -44,13 +45,13 @@ function kindIcon(kind: ClipboardEntry['kind']): string {
 function kindLabel(kind: ClipboardEntry['kind']): string {
   switch (kind) {
     case 'link':
-      return 'Ссылка';
+      return tr('Ссылка', 'Link');
     case 'image':
-      return 'Картинка';
+      return tr('Картинка', 'Image');
     case 'video':
-      return 'Запись экрана';
+      return tr('Запись экрана', 'Recording');
     default:
-      return 'Текст';
+      return tr('Текст', 'Text');
   }
 }
 
@@ -82,13 +83,13 @@ export function renderClipboardTab(
         <div class="clipboard-empty">
           <div class="clipboard-empty-icon">${icons.clipboard(22)}</div>
           <div class="clipboard-empty-title">
-            ${entries.length === 0 ? 'История буфера пока пуста' : 'Ничего не найдено'}
+            ${entries.length === 0 ? tr('История буфера пока пуста', 'Clipboard history is empty') : tr('Ничего не найдено', 'Nothing found')}
           </div>
           <div class="clipboard-empty-sub">
             ${
               entries.length === 0
-                ? 'Скопируйте текст, ссылку или картинку — запись сразу появится здесь. Пароли не сохраняются.'
-                : 'Попробуйте изменить поисковый запрос.'
+                ? tr('Скопируйте текст, ссылку или картинку — запись сразу появится здесь. Пароли не сохраняются.', 'Copy any text, link, or image and it will appear here. Passwords are excluded.')
+                : tr('Попробуйте изменить поисковый запрос.', 'Try a different search query.')
             }
           </div>
         </div>
@@ -110,7 +111,7 @@ export function renderClipboardTab(
                       <span>${kindLabel(item.kind)}</span>
                       <span>·</span>
                       <span>${formatRelativeTime(item.created_at)}</span>
-                      ${item.pinned ? '<span class="clipboard-pin-tag">Закреплено</span>' : ''}
+                      ${item.pinned ? `<span class="clipboard-pin-tag">${tr('Закреплено', 'Pinned')}</span>` : ''}
                     </div>
                   </div>
                 </div>
@@ -122,7 +123,7 @@ export function renderClipboardTab(
                     <span>${kindLabel(item.kind)}</span>
                     <span>·</span>
                     <span>${formatRelativeTime(item.created_at)}</span>
-                    ${item.pinned ? '<span class="clipboard-pin-tag">Закреплено</span>' : ''}
+                    ${item.pinned ? `<span class="clipboard-pin-tag">${tr('Закреплено', 'Pinned')}</span>` : ''}
                   </div>
                 </div>
               `;
@@ -134,7 +135,7 @@ export function renderClipboardTab(
                     type="button"
                     class="clipboard-act-btn is-open"
                     data-clipboard-open="${escapeHtml(item.file_path)}"
-                    title="Открыть видеозапись"
+                    title="${tr('Открыть видеозапись', 'Open video recording')}"
                   >
                     ${icons.play(12)}
                   </button>
@@ -145,7 +146,7 @@ export function renderClipboardTab(
               <div
                 class="clipboard-item ${item.pinned ? 'is-pinned' : ''}"
                 data-clipboard-id="${escapeHtml(item.id)}"
-                title="${item.kind === 'video' ? 'Нажмите, чтобы вставить MP4-файл в активное окно' : 'Нажмите, чтобы вставить в активное окно'}"
+                title="${item.kind === 'video' ? tr('Нажмите, чтобы вставить MP4-файл в активное окно', 'Click to paste MP4 file into active window') : tr('Нажмите, чтобы вставить в активное окно', 'Click to paste into active window')}"
               >
                 <div class="clipboard-type-badge is-${item.kind}">
                   ${kindIcon(item.kind)}
@@ -159,7 +160,7 @@ export function renderClipboardTab(
                     type="button"
                     class="clipboard-act-btn ${item.pinned ? 'is-pinned' : ''}"
                     data-clipboard-pin="${escapeHtml(item.id)}"
-                    title="${item.pinned ? 'Открепить' : 'Закрепить'}"
+                    title="${item.pinned ? tr('Открепить', 'Unpin') : tr('Закрепить', 'Pin')}"
                   >
                     ${item.pinned ? icons.pinOff(13) : icons.pin(13)}
                   </button>
@@ -167,7 +168,7 @@ export function renderClipboardTab(
                     type="button"
                     class="clipboard-act-btn is-danger"
                     data-clipboard-delete="${escapeHtml(item.id)}"
-                    title="Удалить запись"
+                    title="${tr('Удалить запись', 'Delete item')}"
                   >
                     ${icons.trash(13)}
                   </button>
@@ -187,12 +188,12 @@ export function renderClipboardTab(
             id="clipboard-search"
             class="clipboard-search-input"
             value="${escapeHtml(ui.query)}"
-            placeholder="Поиск по истории (${entries.length}/${cfg.max_items})…"
+            placeholder="${tr('Поиск по истории', 'Search history')} (${entries.length}/${cfg.max_items})…"
             autocomplete="off"
           />
           ${
             ui.query
-              ? `<button type="button" id="btn-clipboard-search-clear" class="clipboard-search-clear" title="Сбросить поиск">${icons.close(12)}</button>`
+              ? `<button type="button" id="btn-clipboard-search-clear" class="clipboard-search-clear" title="${tr('Сбросить поиск', 'Clear search')}">${icons.close(12)}</button>`
               : ''
           }
         </div>
@@ -201,10 +202,10 @@ export function renderClipboardTab(
           type="button"
           id="btn-clipboard-notif-toggle"
           class="clipboard-tool-btn ${cfg.show_copy_notification ? 'is-active' : ''}"
-          title="Показывать уведомление в пилюле при новом копировании"
+          title="${tr('Показывать уведомление в пилюле при новом копировании', 'Show pill toast on new copy')}"
         >
           ${icons.bell(13)}
-          <span>Уведомлять</span>
+          <span>${tr('Уведомлять', 'Notify')}</span>
         </button>
 
         <button
@@ -212,10 +213,10 @@ export function renderClipboardTab(
           id="btn-clipboard-clear"
           class="clipboard-tool-btn is-danger"
           ${entries.length === 0 ? 'disabled' : ''}
-          title="Удалить все незакреплённые записи"
+          title="${tr('Удалить все незакреплённые записи', 'Clear all unpinned items')}"
         >
           ${icons.trash(13)}
-          <span>Очистить всё</span>
+          <span>${tr('Очистить всё', 'Clear all')}</span>
         </button>
       </div>
 

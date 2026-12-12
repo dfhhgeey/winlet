@@ -48,17 +48,33 @@ pub enum TranslateError {
 
 impl TranslateError {
     pub fn to_user_message(&self) -> String {
+        let en = crate::i18n::runtime_is_en();
         match self {
-            TranslateError::Network => {
-                "Нет подключения к сети. Проверьте интернет и повторите попытку.".to_string()
+            TranslateError::Network => if en {
+                "No network connection. Check your internet and try again."
+            } else {
+                "Нет подключения к сети. Проверьте интернет и повторите попытку."
             }
-            TranslateError::Timeout => {
-                "Сервер перевода не ответил вовремя. Попробуйте ещё раз.".to_string()
+            .to_string(),
+            TranslateError::Timeout => if en {
+                "Translation server did not respond in time. Try again."
+            } else {
+                "Сервер перевода не ответил вовремя. Попробуйте ещё раз."
             }
-            TranslateError::RateLimited => {
-                "Слишком много запросов к переводчику. Подождите несколько секунд.".to_string()
+            .to_string(),
+            TranslateError::RateLimited => if en {
+                "Too many translation requests. Wait a few seconds."
+            } else {
+                "Слишком много запросов к переводчику. Подождите несколько секунд."
             }
-            TranslateError::Provider(msg) => format!("Ошибка перевода: {msg}"),
+            .to_string(),
+            TranslateError::Provider(msg) => {
+                if en {
+                    format!("Translation error: {msg}")
+                } else {
+                    format!("Ошибка перевода: {msg}")
+                }
+            }
         }
     }
 }
@@ -130,12 +146,23 @@ impl TranslationServiceState {
         raw_source: String,
         raw_target: String,
     ) -> Result<TranslateResponse, String> {
+        let en = crate::i18n::runtime_is_en();
         let trimmed = raw_text.trim();
         if trimmed.is_empty() {
-            return Err("Введите текст для перевода".to_string());
+            return Err(if en {
+                "Enter text to translate"
+            } else {
+                "Введите текст для перевода"
+            }
+            .to_string());
         }
         if trimmed.chars().count() > 8000 {
-            return Err("Слишком длинный текст (максимум 8000 символов за один перевод)".to_string());
+            return Err(if en {
+                "Text is too long (maximum 8000 characters per translation)"
+            } else {
+                "Слишком длинный текст (максимум 8000 символов за один перевод)"
+            }
+            .to_string());
         }
 
         let source_norm = normalize_lang(&raw_source);
@@ -215,9 +242,9 @@ impl TranslationServiceState {
             }
         }
 
-        Err(last_err
-            .map(|e| e.to_user_message())
-            .unwrap_or_else(|| "Не удалось выполнить перевод".to_string()))
+        Err(last_err.map(|e| e.to_user_message()).unwrap_or_else(|| {
+            crate::i18n::pick("Не удалось выполнить перевод", "Translation failed").to_string()
+        }))
     }
 }
 
@@ -260,15 +287,20 @@ impl TranslationProvider for GoogleGtxProvider {
                 )));
             }
 
-            let json: serde_json::Value = resp
-                .json()
-                .await
-                .map_err(|e| TranslateError::Provider(format!("Некорректный ответ: {e}")))?;
+            let json: serde_json::Value = resp.json().await.map_err(|e| {
+                TranslateError::Provider(if crate::i18n::runtime_is_en() {
+                    format!("Invalid response: {e}")
+                } else {
+                    format!("Некорректный ответ: {e}")
+                })
+            })?;
 
-            let segments = json
-                .get(0)
-                .and_then(|v| v.as_array())
-                .ok_or_else(|| TranslateError::Provider("Пустой ответ от сервера".to_string()))?;
+            let segments = json.get(0).and_then(|v| v.as_array()).ok_or_else(|| {
+                TranslateError::Provider(
+                    crate::i18n::pick("Пустой ответ от сервера", "Empty server response")
+                        .to_string(),
+                )
+            })?;
 
             let mut out = String::new();
             for seg in segments {
@@ -278,7 +310,13 @@ impl TranslationProvider for GoogleGtxProvider {
             }
 
             if out.trim().is_empty() {
-                return Err(TranslateError::Provider("Не удалось получить текст перевода".to_string()));
+                return Err(TranslateError::Provider(
+                    crate::i18n::pick(
+                        "Не удалось получить текст перевода",
+                        "Failed to extract translated text",
+                    )
+                    .to_string(),
+                ));
             }
 
             let detected = json
@@ -336,7 +374,11 @@ impl TranslationProvider for MyMemoryProvider {
             // MyMemory требует явный исходный язык и ограничен ~500 байтами на GET-запрос
             if req.text.len() > 480 {
                 return Err(TranslateError::Provider(
-                    "Резервный провайдер поддерживает до 500 символов".to_string(),
+                    crate::i18n::pick(
+                        "Резервный провайдер поддерживает до 500 символов",
+                        "Fallback provider supports up to 500 characters",
+                    )
+                    .to_string(),
                 ));
             }
 
@@ -364,10 +406,13 @@ impl TranslationProvider for MyMemoryProvider {
                 )));
             }
 
-            let parsed: MyMemoryApiResp = resp
-                .json()
-                .await
-                .map_err(|e| TranslateError::Provider(format!("Некорректный ответ: {e}")))?;
+            let parsed: MyMemoryApiResp = resp.json().await.map_err(|e| {
+                TranslateError::Provider(if crate::i18n::runtime_is_en() {
+                    format!("Invalid response: {e}")
+                } else {
+                    format!("Некорректный ответ: {e}")
+                })
+            })?;
 
             let status_code = parsed
                 .response_status
@@ -384,7 +429,10 @@ impl TranslationProvider for MyMemoryProvider {
                 .unwrap_or_default();
 
             if translated.trim().is_empty() {
-                return Err(TranslateError::Provider("Пустой ответ от MyMemory".to_string()));
+                return Err(TranslateError::Provider(
+                    crate::i18n::pick("Пустой ответ от MyMemory", "Empty response from MyMemory")
+                        .to_string(),
+                ));
             }
 
             Ok(TranslateResponse {

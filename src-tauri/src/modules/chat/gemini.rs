@@ -83,21 +83,62 @@ fn format_api_error(status: reqwest::StatusCode, body: &str) -> String {
                 .map(str::to_string)
         });
 
+    let en = crate::i18n::runtime_is_en();
     let code = status.as_u16();
     match (code, api_msg) {
         (400, Some(m)) if m.to_ascii_lowercase().contains("api key") => {
-            "Неверный API-ключ Gemini. Проверьте ключ в Настройках.".to_string()
+            if en {
+                "Invalid Gemini API key. Check the key in Settings."
+            } else {
+                "Неверный API-ключ Gemini. Проверьте ключ в Настройках."
+            }
+            .to_string()
         }
         (401 | 403, _) => {
-            "Доступ запрещён (401/403). Проверьте API-ключ Gemini и права на модель.".to_string()
+            if en {
+                "Access denied (401/403). Check your Gemini API key and model permissions."
+            } else {
+                "Доступ запрещён (401/403). Проверьте API-ключ Gemini и права на модель."
+            }
+            .to_string()
         }
-        (404, Some(m)) => format!("Модель недоступна (404): {m}"),
-        (404, None) => "Выбранная модель Gemini недоступна (404). Выберите другую модель.".to_string(),
+        (404, Some(m)) => {
+            if en {
+                format!("Model unavailable (404): {m}")
+            } else {
+                format!("Модель недоступна (404): {m}")
+            }
+        }
+        (404, None) => {
+            if en {
+                "Selected Gemini model is unavailable (404). Choose another model."
+            } else {
+                "Выбранная модель Gemini недоступна (404). Выберите другую модель."
+            }
+            .to_string()
+        }
         (429, _) => {
-            "Превышен лимит запросов (429). Подождите немного или переключитесь на Flash.".to_string()
+            if en {
+                "Rate limit exceeded (429). Wait a bit or switch to Flash."
+            } else {
+                "Превышен лимит запросов (429). Подождите немного или переключитесь на Flash."
+            }
+            .to_string()
         }
-        (_, Some(m)) => format!("Ошибка Gemini API ({code}): {m}"),
-        (_, None) => format!("Ошибка Gemini API (HTTP {code})"),
+        (_, Some(m)) => {
+            if en {
+                format!("Gemini API error ({code}): {m}")
+            } else {
+                format!("Ошибка Gemini API ({code}): {m}")
+            }
+        }
+        (_, None) => {
+            if en {
+                format!("Gemini API error (HTTP {code})")
+            } else {
+                format!("Ошибка Gemini API (HTTP {code})")
+            }
+        }
     }
 }
 
@@ -143,11 +184,14 @@ pub async fn gemini_send_message(
         })
         .unwrap_or_default();
 
+    let en = crate::i18n::app_is_en(&app);
     if api_key.is_empty() {
-        return Err(
+        return Err(if en {
+            "Gemini API key not set. Open Settings → Shortcuts & Chat and add your key."
+        } else {
             "Не указан API-ключ Gemini. Откройте Настройки → Ярлыки и Чат и добавьте ключ."
-                .to_string(),
-        );
+        }
+        .to_string());
     }
 
     let model_id = model
@@ -166,7 +210,12 @@ pub async fn gemini_send_message(
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
         .collect();
     if sanitized_model.is_empty() {
-        return Err("Некорректное имя модели Gemini".to_string());
+        return Err(if en {
+            "Invalid Gemini model name"
+        } else {
+            "Некорректное имя модели Gemini"
+        }
+        .to_string());
     }
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -207,7 +256,12 @@ pub async fn gemini_send_message(
         .collect();
 
     if contents.is_empty() {
-        return Err("Введите сообщение или прикрепите фото".to_string());
+        return Err(if en {
+            "Enter a message or attach an image"
+        } else {
+            "Введите сообщение или прикрепите фото"
+        }
+        .to_string());
     }
 
     let url = format!(
@@ -218,7 +272,13 @@ pub async fn gemini_send_message(
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|e| format!("Ошибка HTTP-клиента: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("HTTP client error: {e}")
+            } else {
+                format!("Ошибка HTTP-клиента: {e}")
+            }
+        })?;
 
     let mut resp = match client
         .post(&url)
@@ -230,7 +290,11 @@ pub async fn gemini_send_message(
     {
         Ok(r) => r,
         Err(e) => {
-            let msg = format!("Нет связи с Gemini API (ai.google.dev): {e}");
+            let msg = if en {
+                format!("Cannot reach Gemini API (ai.google.dev): {e}")
+            } else {
+                format!("Нет связи с Gemini API (ai.google.dev): {e}")
+            };
             emit_chunk(&app, &request_id, "", true, Some(msg.clone()));
             return Err(msg);
         }
@@ -254,7 +318,11 @@ pub async fn gemini_send_message(
                 emit_chunk(&app, &request_id, "", true, None);
                 return Ok(());
             }
-            let msg = format!("Обрыв потока ответа Gemini: {e}");
+            let msg = if en {
+                format!("Gemini response stream interrupted: {e}")
+            } else {
+                format!("Обрыв потока ответа Gemini: {e}")
+            };
             emit_chunk(&app, &request_id, "", true, Some(msg.clone()));
             return Err(msg);
         }
@@ -302,7 +370,14 @@ pub async fn gemini_send_message(
             &request_id,
             "",
             true,
-            Some("Gemini вернул пустой ответ (возможно сработал фильтр контента).".to_string()),
+            Some(
+                if en {
+                    "Gemini returned an empty response (content filter may have triggered)."
+                } else {
+                    "Gemini вернул пустой ответ (возможно сработал фильтр контента)."
+                }
+                .to_string(),
+            ),
         );
     } else {
         emit_chunk(&app, &request_id, "", true, None);
@@ -331,22 +406,40 @@ pub async fn gemini_list_models(
         .map(|g| g.chat.gemini_api_key.trim().to_string())
         .unwrap_or_default();
 
+    let en = crate::i18n::runtime_is_en();
     if api_key.is_empty() {
-        return Err("Сначала укажите API-ключ Gemini".to_string());
+        return Err(if en {
+            "Enter your Gemini API key first"
+        } else {
+            "Сначала укажите API-ключ Gemini"
+        }
+        .to_string());
     }
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))
         .build()
-        .map_err(|e| format!("Ошибка HTTP-клиента: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("HTTP client error: {e}")
+            } else {
+                format!("Ошибка HTTP-клиента: {e}")
+            }
+        })?;
 
     let resp = client
         .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
         .header("x-goog-api-key", &api_key)
         .send()
         .await
-        .map_err(|e| format!("Ошибка запроса списка моделей: {e}"))?;
+        .map_err(|e| {
+            if en {
+                format!("Failed to fetch model list: {e}")
+            } else {
+                format!("Ошибка запроса списка моделей: {e}")
+            }
+        })?;
 
     if !resp.status().is_success() {
         let status = resp.status();
@@ -354,10 +447,13 @@ pub async fn gemini_list_models(
         return Err(format_api_error(status, &body));
     }
 
-    let json: serde_json::Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Ошибка разбора ответа моделей: {e}"))?;
+    let json: serde_json::Value = resp.json().await.map_err(|e| {
+        if en {
+            format!("Failed to parse model list: {e}")
+        } else {
+            format!("Ошибка разбора ответа моделей: {e}")
+        }
+    })?;
 
     let mut out = Vec::new();
     if let Some(arr) = json.get("models").and_then(|m| m.as_array()) {
@@ -416,9 +512,18 @@ fn pick_image_files_dialog() -> Vec<String> {
         if let Ok(dialog) =
             CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
         {
-            let _ = dialog.SetTitle(w!("Выберите фото для Gemini"));
+            let en = crate::i18n::runtime_is_en();
+            let _ = dialog.SetTitle(if en {
+                w!("Select images for Gemini")
+            } else {
+                w!("Выберите фото для Gemini")
+            });
             let filters = [COMDLG_FILTERSPEC {
-                pszName: w!("Изображения (PNG, JPG, WEBP, GIF)"),
+                pszName: if en {
+                    w!("Images (PNG, JPG, WEBP, GIF)")
+                } else {
+                    w!("Изображения (PNG, JPG, WEBP, GIF)")
+                },
                 pszSpec: w!("*.png;*.jpg;*.jpeg;*.webp;*.gif"),
             }];
             let _ = dialog.SetFileTypes(&filters);
@@ -462,6 +567,7 @@ pub async fn gemini_pick_images() -> Result<Vec<GeminiImageAttachment>, String> 
     #[cfg(not(windows))]
     let paths: Vec<String> = Vec::new();
 
+    let en = crate::i18n::runtime_is_en();
     let mut out = Vec::new();
     for raw in paths.into_iter().take(MAX_ATTACHMENTS_PER_MSG) {
         let path = Path::new(&raw);
@@ -472,9 +578,20 @@ pub async fn gemini_pick_images() -> Result<Vec<GeminiImageAttachment>, String> 
             continue;
         };
         if meta.len() == 0 || meta.len() as usize > MAX_ATTACHMENT_BYTES {
-            return Err("Файл слишком большой (лимит 15 МБ на одно фото)".to_string());
+            return Err(if en {
+                "File is too large (15 MB limit per image)"
+            } else {
+                "Файл слишком большой (лимит 15 МБ на одно фото)"
+            }
+            .to_string());
         }
-        let bytes = fs::read(path).map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
+        let bytes = fs::read(path).map_err(|e| {
+            if en {
+                format!("Failed to read file: {e}")
+            } else {
+                format!("Не удалось прочитать файл: {e}")
+            }
+        })?;
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -492,11 +609,17 @@ pub async fn gemini_pick_images() -> Result<Vec<GeminiImageAttachment>, String> 
 /// Tauri-команда: прочитать картинку из буфера обмена Windows в Base64 PNG для Gemini API
 #[tauri::command]
 pub fn gemini_read_clipboard_image() -> Result<Option<GeminiImageAttachment>, String> {
+    let en = crate::i18n::runtime_is_en();
     let Some(png_bytes) = crate::modules::clipboard::win32::read_clipboard_image_png_now()? else {
         return Ok(None);
     };
     if png_bytes.len() > MAX_ATTACHMENT_BYTES {
-        return Err("Изображение в буфере слишком большое (лимит 15 МБ)".to_string());
+        return Err(if en {
+            "Clipboard image is too large (15 MB limit)"
+        } else {
+            "Изображение в буфере слишком большое (лимит 15 МБ)"
+        }
+        .to_string());
     }
     Ok(Some(GeminiImageAttachment {
         mime_type: "image/png".to_string(),

@@ -154,11 +154,16 @@ pub fn add_rgba_image_to_history_silent(
     let id = format!("img_{}_{}", now_millis(), &hash[..6]);
     let thumbnail = make_thumbnail_data_url(rgba, width, height);
     let image_path = save_image_png(&id, rgba, width, height)?;
+    let en = crate::i18n::app_is_en(app);
     let entry = ClipboardEntry {
         id,
         kind: "image".to_string(),
         text: None,
-        preview: format!("Изображение {width}×{height}"),
+        preview: if en {
+            format!("Image {width}×{height}")
+        } else {
+            format!("Изображение {width}×{height}")
+        },
         image_path: Some(image_path),
         file_path: None,
         duration_sec: None,
@@ -185,11 +190,16 @@ pub fn add_video_to_history_silent(
     let mins = duration_sec / 60;
     let secs = duration_sec % 60;
     let hash = fnv1a_hex(file_path.as_bytes());
+    let en = crate::i18n::app_is_en(app);
     let entry = ClipboardEntry {
         id: format!("vid_{}_{}", now_millis(), &hash[..6]),
         kind: "video".to_string(),
         text: None,
-        preview: format!("Запись {:02}:{:02} ({width}×{height})", mins, secs),
+        preview: if en {
+            format!("Recording {:02}:{:02} ({width}×{height})", mins, secs)
+        } else {
+            format!("Запись {:02}:{:02} ({width}×{height})", mins, secs)
+        },
         image_path: None,
         file_path: Some(file_path),
         duration_sec: Some(duration_sec),
@@ -315,6 +325,7 @@ pub fn paste_clipboard_item(
     state: State<'_, ClipboardState>,
     id: String,
 ) -> Result<(), String> {
+    let en = crate::i18n::app_is_en(&app);
     let entry = {
         let guard = state
             .items
@@ -324,17 +335,34 @@ pub fn paste_clipboard_item(
             .iter()
             .find(|item| item.id == id)
             .cloned()
-            .ok_or_else(|| "Запись буфера обмена не найдена".to_string())?
+            .ok_or_else(|| {
+                if en {
+                    "Clipboard entry not found"
+                } else {
+                    "Запись буфера обмена не найдена"
+                }
+                .to_string()
+            })?
     };
 
     if entry.kind == "video" {
         let Some(ref path) = entry.file_path else {
-            return Err("Путь к видеозаписи не найден".to_string());
+            return Err(if en {
+                "Video file path not found"
+            } else {
+                "Путь к видеозаписи не найден"
+            }
+            .to_string());
         };
         win32::write_file_to_clipboard(Path::new(path), true)?;
     } else if entry.kind == "image" {
         let Some(ref path) = entry.image_path else {
-            return Err("Путь к изображению не найден".to_string());
+            return Err(if en {
+                "Image file path not found"
+            } else {
+                "Путь к изображению не найден"
+            }
+            .to_string());
         };
         win32::write_png_file_to_clipboard(Path::new(path))?;
     } else if let Some(ref text) = entry.text {

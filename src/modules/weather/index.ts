@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   CitySearchResult,
   WeatherConfig,
@@ -61,16 +62,16 @@ export function renderWeatherTab(
         ${renderAmbientLayer('cloudy')}
         <div class="weather-content weather-empty">
           <div class="placeholder-icon">${icons.weather(22)}</div>
-          <h3 class="placeholder-title">Загрузка прогноза Open-Meteo...</h3>
+          <h3 class="placeholder-title">${tr('Загрузка прогноза Open-Meteo...', 'Loading Open-Meteo forecast...')}</h3>
           <p class="placeholder-desc">
-            Если нет интернета, можно повторить запрос позже или задать город вручную.
+            ${tr('Если нет интернета, можно повторить запрос позже или задать город вручную.', 'If offline, retry later or pick a city manually.')}
           </p>
           <div class="weather-empty-actions">
             <button type="button" class="btn-accent" id="btn-weather-refresh">
-              ${icons.refresh(13)} Обновить
+              ${icons.refresh(13)} ${tr('Обновить', 'Refresh')}
             </button>
             <button type="button" class="weather-ghost-btn" id="btn-weather-city-toggle">
-              ${icons.search(13)} Выбрать город
+              ${icons.search(13)} ${tr('Выбрать город', 'Choose city')}
             </button>
           </div>
           ${ui.cityPickerOpen ? renderCityPicker(cfg, ui) : ''}
@@ -80,9 +81,9 @@ export function renderWeatherTab(
   }
 
   const theme = weather.theme || (weather.is_day ? 'sunny' : 'night');
-  const locModeLabel = cfg.auto_location ? 'Авто' : 'Вручную';
+  const locModeLabel = cfg.auto_location ? tr('Авто', 'Auto') : tr('Вручную', 'Manual');
   const staleBadge = weather.stale
-    ? `<span class="weather-badge is-stale" title="Нет подключения к сети — показан последний кэш">Офлайн</span>`
+    ? `<span class="weather-badge is-stale" title="${tr('Нет подключения к сети — показан последний кэш', 'Offline — showing last cached forecast')}">${tr('Офлайн', 'Offline')}</span>`
     : `<span class="weather-badge">${locModeLabel}</span>`;
 
   const rainBanner = weather.rain_alert
@@ -140,10 +141,12 @@ export function renderWeatherTab(
   const windRotate = (weather.wind_dir_deg + 180) % 360;
   const humidityNote =
     weather.humidity < 30
-      ? 'Сухой воздух'
+      ? tr('Сухой воздух', 'Dry air')
       : weather.humidity <= 65
-        ? 'Комфортно'
-        : 'Повышенная';
+        ? tr('Комфортно', 'Comfortable')
+        : tr('Повышенная', 'Humid');
+  const windUnit = tr('м/с', 'm/s');
+  const mmUnit = tr('мм', 'mm');
 
   return `
     <div class="weather-view theme-${escapeHtml(theme)}" data-tab="weather">
@@ -152,7 +155,7 @@ export function renderWeatherTab(
       <div class="weather-content">
         <div class="weather-topbar">
           <div class="weather-loc-group">
-            <button type="button" class="weather-city-btn" id="btn-weather-city-toggle" title="Изменить город">
+            <button type="button" class="weather-city-btn" id="btn-weather-city-toggle" title="${tr('Изменить город', 'Change city')}">
               ${icons.mapPin(13)}
               <span>${escapeHtml(weather.city)}</span>
             </button>
@@ -160,10 +163,10 @@ export function renderWeatherTab(
           </div>
 
           <div class="weather-top-actions">
-            <button type="button" class="weather-icon-btn" id="btn-weather-city-search-icon" title="Выбрать город">
+            <button type="button" class="weather-icon-btn" id="btn-weather-city-search-icon" title="${tr('Выбрать город', 'Choose city')}">
               ${icons.search(13)}
             </button>
-            <button type="button" class="weather-icon-btn" id="btn-weather-refresh" title="Обновить погоду">
+            <button type="button" class="weather-icon-btn" id="btn-weather-refresh" title="${tr('Обновить погоду', 'Refresh weather')}">
               ${icons.refresh(13)}
             </button>
           </div>
@@ -180,8 +183,8 @@ export function renderWeatherTab(
             </div>
             <div class="weather-hero-right">
               <div class="weather-hero-cond">${escapeHtml(weather.condition)}</div>
-              <div class="weather-hero-meta">Ощущается как ${weather.feels_like_c}°</div>
-              <div class="weather-hero-meta">Макс ${weather.today_max}° · Мин ${weather.today_min}°</div>
+              <div class="weather-hero-meta">${tr('Ощущается как', 'Feels like')} ${weather.feels_like_c}°</div>
+              <div class="weather-hero-meta">${tr('Макс', 'High')} ${weather.today_max}° · ${tr('Мин', 'Low')} ${weather.today_min}°</div>
             </div>
           </div>
 
@@ -191,9 +194,9 @@ export function renderWeatherTab(
 
           <div class="weather-metrics-grid">
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.wind(13)} Ветер</div>
+              <div class="wcard-head">${icons.wind(13)} ${tr('Ветер', 'Wind')}</div>
               <div class="wcard-val">
-                <span>${weather.wind_speed_ms} м/с</span>
+                <span>${weather.wind_speed_ms} ${windUnit}</span>
                 <span class="wind-dir-badge">
                   <span class="wind-arrow" style="transform: rotate(${windRotate}deg)">${icons.navArrow(11)}</span>
                   ${escapeHtml(weather.wind_dir_label)}
@@ -202,38 +205,38 @@ export function renderWeatherTab(
             </div>
 
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.droplets(13)} Влажность</div>
+              <div class="wcard-head">${icons.droplets(13)} ${tr('Влажность', 'Humidity')}</div>
               <div class="wcard-val">${weather.humidity}%</div>
               <div class="wcard-note">${humidityNote}</div>
             </div>
 
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.gauge(13)} Давление</div>
-              <div class="wcard-val">${weather.pressure_mmhg} мм</div>
-              <div class="wcard-note">${weather.pressure_hpa} гПа</div>
+              <div class="wcard-head">${icons.gauge(13)} ${tr('Давление', 'Pressure')}</div>
+              <div class="wcard-val">${weather.pressure_mmhg} ${mmUnit}</div>
+              <div class="wcard-note">${weather.pressure_hpa} ${tr('гПа', 'hPa')}</div>
             </div>
 
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.sunrise(13)} Солнце</div>
+              <div class="wcard-head">${icons.sunrise(13)} ${tr('Солнце', 'Sun')}</div>
               <div class="wcard-val wcard-sun-val">↑ ${escapeHtml(weather.sunrise)}</div>
               <div class="wcard-note">${icons.sunset(11)} ↓ ${escapeHtml(weather.sunset)}</div>
             </div>
 
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.umbrella(13)} Осадки</div>
-              <div class="wcard-val">${weather.precip_mm} мм</div>
-              <div class="wcard-note">Сегодня ${weather.daily_precip_mm} мм · ${weather.precip_prob}%</div>
+              <div class="wcard-head">${icons.umbrella(13)} ${tr('Осадки', 'Precipitation')}</div>
+              <div class="wcard-val">${weather.precip_mm} ${mmUnit}</div>
+              <div class="wcard-note">${tr('Сегодня', 'Today')} ${weather.daily_precip_mm} ${mmUnit} · ${weather.precip_prob}%</div>
             </div>
 
             <div class="weather-metric-card">
-              <div class="wcard-head">${icons.sun(13)} УФ-индекс</div>
+              <div class="wcard-head">${icons.sun(13)} ${tr('УФ-индекс', 'UV Index')}</div>
               <div class="wcard-val">${weather.uv_index}</div>
               <div class="wcard-note">${escapeHtml(weather.uv_label)}</div>
             </div>
           </div>
 
           <div class="weather-daily-card">
-            <div class="weather-daily-title">Прогноз на 7 дней</div>
+            <div class="weather-daily-title">${tr('Прогноз на 7 дней', '7-Day Forecast')}</div>
             <div class="weather-daily-list">${dailyHtml}</div>
           </div>
         </div>
@@ -244,7 +247,7 @@ export function renderWeatherTab(
 
 function renderCityPicker(cfg: WeatherConfig, ui: WeatherUiState): string {
   const resultsHtml = ui.searching
-    ? `<div class="weather-city-status">Поиск городов...</div>`
+    ? `<div class="weather-city-status">${tr('Поиск городов...', 'Searching cities...')}</div>`
     : ui.searchResults.length > 0
       ? ui.searchResults
           .map(
@@ -257,7 +260,7 @@ function renderCityPicker(cfg: WeatherConfig, ui: WeatherUiState): string {
           )
           .join('')
       : ui.searchQuery.trim().length >= 2
-        ? `<div class="weather-city-status">Ничего не найдено</div>`
+        ? `<div class="weather-city-status">${tr('Ничего не найдено', 'No cities found')}</div>`
         : '';
 
   return `
@@ -267,7 +270,7 @@ function renderCityPicker(cfg: WeatherConfig, ui: WeatherUiState): string {
           type="text"
           id="weather-city-input"
           class="weather-city-input"
-          placeholder="Введите город (например, Москва)..."
+          placeholder="${tr('Введите город (например, Москва)...', 'Enter city (e.g., London)...')}"
           value="${escapeHtml(ui.searchQuery)}"
           autocomplete="off"
         />
@@ -275,11 +278,11 @@ function renderCityPicker(cfg: WeatherConfig, ui: WeatherUiState): string {
           type="button"
           class="weather-auto-btn ${cfg.auto_location ? 'is-active' : ''}"
           id="btn-weather-auto-ip"
-          title="Определять город по IP"
+          title="${tr('Определять город по IP', 'Detect city by IP')}"
         >
-          Авто по IP
+          ${tr('Авто по IP', 'Auto IP')}
         </button>
-        <button type="button" class="weather-icon-btn" id="btn-weather-city-close" title="Закрыть">
+        <button type="button" class="weather-icon-btn" id="btn-weather-city-close" title="${tr('Закрыть', 'Close')}">
           ${icons.close(13)}
         </button>
       </div>

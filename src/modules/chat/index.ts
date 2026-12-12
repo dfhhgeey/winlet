@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import {
   GEMINI_API_PROVIDER_ID,
   type ChatConfig,
@@ -57,11 +58,11 @@ export function formatGeminiMessageHtml(raw: string): string {
 export function formatGeminiTranscript(messages: GeminiChatMessage[]): string {
   return messages
     .map((m) => {
-      const author = m.role === 'user' ? 'Вы' : 'Gemini';
+      const author = m.role === 'user' ? tr('Вы', 'You') : 'Gemini';
       const parts: string[] = [];
       if (m.images && m.images.length > 0) {
         const names = m.images.map((img, i) => img.name || `photo_${i + 1}`).join(', ');
-        parts.push(`[Фото: ${names}]`);
+        parts.push(`[${tr('Фото', 'Images')}: ${names}]`);
       }
       if (m.text && m.text.trim().length > 0) {
         parts.push(m.text.trim());
@@ -78,8 +79,8 @@ export function renderGeminiMessagesHtml(ui: ChatUiState): string {
     return `
       <div class="chat-gemini-empty">
         <div class="chat-gemini-empty-icon">${icons.sparkles(20)}</div>
-        <div class="chat-gemini-empty-title">Gemini API готов к работе</div>
-        <div class="chat-gemini-empty-desc">Задайте любой вопрос или прикрепите фото/скриншот — ответы приходят стримингом напрямую через ai.google.com без браузера.</div>
+        <div class="chat-gemini-empty-title">${tr('Gemini API готов к работе', 'Gemini API is ready')}</div>
+        <div class="chat-gemini-empty-desc">${tr('Задайте любой вопрос или прикрепите фото/скриншот — ответы приходят стримингом напрямую через ai.google.com без браузера.', 'Ask any question or attach a photo/screenshot — responses stream directly via ai.google.com with no browser.')}</div>
       </div>
     `;
   }
@@ -94,7 +95,7 @@ export function renderGeminiMessagesHtml(ui: ChatUiState): string {
           ? `<div class="chat-gemini-msg-images">${m.images
               .map(
                 (img) =>
-                  `<img class="chat-gemini-msg-img" src="data:${escapeHtml(img.mime_type)};base64,${img.data_base64}" alt="${escapeHtml(img.name || 'Фото')}" title="${escapeHtml(img.name || 'Фото')}" />`,
+                  `<img class="chat-gemini-msg-img" src="data:${escapeHtml(img.mime_type)};base64,${img.data_base64}" alt="${escapeHtml(img.name || tr('Фото', 'Photo'))}" title="${escapeHtml(img.name || tr('Фото', 'Photo'))}" />`,
               )
               .join('')}</div>`
           : '';
@@ -111,7 +112,7 @@ export function renderGeminiMessagesHtml(ui: ChatUiState): string {
             ${bodyHtml}
             ${
               hasCopyText
-                ? `<button type="button" class="chat-gemini-copy-btn" data-gemini-copy-idx="${idx}" title="${isUser ? 'Копировать сообщение' : 'Копировать ответ'}">${icons.copy(11)}</button>`
+                ? `<button type="button" class="chat-gemini-copy-btn" data-gemini-copy-idx="${idx}" title="${isUser ? tr('Копировать сообщение', 'Copy message') : tr('Копировать ответ', 'Copy reply')}">${icons.copy(11)}</button>`
                 : ''
             }
           </div>
@@ -141,7 +142,7 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
       type="button"
       class="chat-subtab-btn ${isGeminiApi ? 'is-active' : ''}"
       data-chat-provider="${GEMINI_API_PROVIDER_ID}"
-      title="Прямой Gemini API (ai.google.com)"
+      title="${tr('Прямой Gemini API (ai.google.com)', 'Direct Gemini API (ai.google.com)')}"
     >
       ${apiDotClass ? `<span class="chat-subtab-dot ${apiDotClass}"></span>` : ''}
       <span>Gemini API</span>
@@ -213,7 +214,7 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
             type="button"
             id="btn-chat-gemini-model-menu"
             class="chat-gemini-model-trigger ${ui.geminiModelMenuOpen ? 'is-open' : ''}"
-            title="Модель Gemini: ${escapeHtml(activeModel)}"
+            title="${tr('Модель Gemini', 'Gemini model')}: ${escapeHtml(activeModel)}"
             aria-expanded="${ui.geminiModelMenuOpen ? 'true' : 'false'}"
           >
             <span class="chat-gemini-model-label">${escapeHtml(activeLabel)}</span>
@@ -231,9 +232,9 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
             ${ui.geminiPendingImages
               .map(
                 (img, idx) => `
-              <div class="chat-gemini-att-item" title="${escapeHtml(img.name || `Фото ${idx + 1}`)}">
-                <img class="chat-gemini-att-thumb" src="data:${escapeHtml(img.mime_type)};base64,${img.data_base64}" alt="${escapeHtml(img.name || 'Фото')}" />
-                <button type="button" class="chat-gemini-att-rm" data-gemini-rm-img="${idx}" title="Убрать фото">×</button>
+              <div class="chat-gemini-att-item" title="${escapeHtml(img.name || `${tr('Фото', 'Photo')} ${idx + 1}`)}">
+                <img class="chat-gemini-att-thumb" src="data:${escapeHtml(img.mime_type)};base64,${img.data_base64}" alt="${escapeHtml(img.name || tr('Фото', 'Photo'))}" />
+                <button type="button" class="chat-gemini-att-rm" data-gemini-rm-img="${idx}" title="${tr('Убрать фото', 'Remove image')}">×</button>
               </div>
             `,
               )
@@ -246,16 +247,16 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
       ? `
         <div class="chat-host-state">
           <div class="chat-host-icon is-key">${icons.sparkles(22)}</div>
-          <div class="chat-host-title">Требуется ключ Gemini API</div>
-          <div class="chat-host-desc">Добавьте API-ключ из Google AI Studio (ai.google.com) в Настройках — после этого чат будет работать напрямую и со стримингом.</div>
+          <div class="chat-host-title">${tr('Требуется ключ Gemini API', 'Gemini API key required')}</div>
+          <div class="chat-host-desc">${tr('Добавьте API-ключ из Google AI Studio (ai.google.com) в Настройках — после этого чат будет работать напрямую и со стримингом.', 'Add your Google AI Studio API key (ai.google.com) in Settings to unlock native streaming chat.')}</div>
           <div class="chat-host-actions">
             <button type="button" id="btn-chat-open-settings" class="chat-host-btn is-primary">
               ${icons.settings(13)}
-              <span>Указать ключ в Настройках</span>
+              <span>${tr('Указать ключ в Настройках', 'Set key in Settings')}</span>
             </button>
             <button type="button" id="btn-chat-get-key" class="chat-host-btn">
               ${icons.externalLink(13)}
-              <span>Получить ключ (ai.google.com)</span>
+              <span>${tr('Получить ключ (ai.google.com)', 'Get API key (ai.google.com)')}</span>
             </button>
           </div>
         </div>
@@ -276,18 +277,18 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
               type="button"
               id="btn-chat-gemini-attach"
               class="chat-gemini-attach-btn"
-              title="Прикрепить фото (PNG/JPG/WEBP) или вставьте Ctrl+V"
+              title="${tr('Прикрепить фото (PNG/JPG/WEBP) или вставьте Ctrl+V', 'Attach image (PNG/JPG/WEBP) or paste with Ctrl+V')}"
             >${icons.image(15)}</button>
             <textarea
               id="chat-gemini-input"
               class="chat-gemini-input"
               rows="1"
-              placeholder="Спросить Gemini или вставить фото (Enter — отправить)…"
+              placeholder="${tr('Спросить Gemini или вставить фото (Enter — отправить)…', 'Ask Gemini or paste an image (Enter to send)…')}"
             >${escapeHtml(ui.geminiDraft)}</textarea>
             ${
               ui.geminiStreaming
-                ? `<button type="button" id="btn-chat-gemini-stop" class="chat-gemini-send-btn is-stop" title="Остановить">${icons.close(14)}</button>`
-                : `<button type="button" id="btn-chat-gemini-send" class="chat-gemini-send-btn" title="Отправить (Enter)">${icons.send(14)}</button>`
+                ? `<button type="button" id="btn-chat-gemini-stop" class="chat-gemini-send-btn is-stop" title="${tr('Остановить', 'Stop')}">${icons.close(14)}</button>`
+                : `<button type="button" id="btn-chat-gemini-send" class="chat-gemini-send-btn" title="${tr('Отправить (Enter)', 'Send (Enter)')}">${icons.send(14)}</button>`
             }
           </div>
         </div>
@@ -311,7 +312,7 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
               type="button"
               id="btn-chat-copy-all"
               class="chat-tool-icon-btn ${ui.geminiMessages.length === 0 ? 'is-muted' : ''}"
-              title="Копировать весь чат"
+              title="${tr('Копировать весь чат', 'Copy full chat')}"
             >
               ${icons.copy(13)}
             </button>
@@ -322,25 +323,25 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
               type="button"
               id="btn-chat-new"
               class="chat-tool-btn"
-              title="Очистить переписку (Новый чат)"
+              title="${tr('Очистить переписку (Новый чат)', 'Clear conversation (New chat)')}"
             >
               ${icons.plus(13)}
-              <span>Новый</span>
+              <span>${tr('Новый', 'New')}</span>
             </button>
             <button
               type="button"
               id="btn-chat-paste"
               class="chat-tool-btn"
-              title="Вставить текст или фото из буфера"
+              title="${tr('Вставить текст или фото из буфера', 'Paste text or image from clipboard')}"
             >
               ${icons.clipboardPaste(13)}
-              <span>Вставить</span>
+              <span>${tr('Вставить', 'Paste')}</span>
             </button>
             <button
               type="button"
               id="btn-chat-open-settings"
               class="chat-tool-icon-btn"
-              title="Ключ Gemini API в Настройках"
+              title="${tr('Ключ Gemini API в Настройках', 'Gemini API key in Settings')}"
             >
               ${icons.settings(13)}
             </button>
@@ -358,8 +359,8 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
     return `
       <div class="tab-panel tab-placeholder">
         <div class="placeholder-icon">${icons.chat(20)}</div>
-        <h3 class="placeholder-title">Нет провайдеров чата</h3>
-        <p class="placeholder-desc">Добавьте URL провайдеров в Настройках (раздел Ярлыки и Чат).</p>
+        <h3 class="placeholder-title">${tr('Нет провайдеров чата', 'No chat providers')}</h3>
+        <p class="placeholder-desc">${tr('Добавьте URL провайдеров в Настройках (раздел Ярлыки и Чат).', 'Add provider URLs in Settings (Apps & Chat section).')}</p>
       </div>
     `;
   }
@@ -371,20 +372,23 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
   if (statusKind === 'error') {
     const errText =
       st?.message ||
-      `Не удалось открыть ${active.name}. Проверьте подключение к сети или VPN.`;
+      tr(
+        `Не удалось открыть ${active.name}. Проверьте подключение к сети или VPN.`,
+        `Could not open ${active.name}. Check your internet connection or VPN.`,
+      );
     hostInnerHtml = `
       <div class="chat-host-state is-error">
         <div class="chat-host-icon is-error">${icons.alertTriangle(22)}</div>
-        <div class="chat-host-title">${escapeHtml(active.name)} недоступен</div>
+        <div class="chat-host-title">${escapeHtml(active.name)} ${tr('недоступен', 'unavailable')}</div>
         <div class="chat-host-desc">${escapeHtml(errText)}</div>
         <div class="chat-host-actions">
           <button type="button" id="btn-chat-retry" class="chat-host-btn is-primary">
             ${icons.refresh(13)}
-            <span>Повторить</span>
+            <span>${tr('Повторить', 'Retry')}</span>
           </button>
           <button type="button" id="btn-chat-error-browser" class="chat-host-btn">
             ${icons.externalLink(13)}
-            <span>Открыть в браузере</span>
+            <span>${tr('Открыть в браузере', 'Open in browser')}</span>
           </button>
         </div>
       </div>
@@ -392,18 +396,18 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
   } else if (statusKind === 'ready') {
     hostInnerHtml = `
       <div class="chat-host-state is-ready-bg">
-        <div class="chat-host-sub">Открыт ${escapeHtml(active.name)}…</div>
+        <div class="chat-host-sub">${tr('Открыт', 'Loaded')} ${escapeHtml(active.name)}…</div>
       </div>
     `;
   } else {
     hostInnerHtml = `
       <div class="chat-host-state">
         <div class="chat-host-spinner">${icons.loader(20)}</div>
-        <div class="chat-host-title">Загрузка ${escapeHtml(active.name)}…</div>
-        <div class="chat-host-desc">Первый запуск создаёт изолированный профиль WebView2 — сессия и вход сохраняются между запусками.</div>
+        <div class="chat-host-title">${tr('Загрузка', 'Loading')} ${escapeHtml(active.name)}…</div>
+        <div class="chat-host-desc">${tr('Первый запуск создаёт изолированный профиль WebView2 — сессия и вход сохраняются между запусками.', 'First launch creates an isolated WebView2 profile so your login session persists across restarts.')}</div>
         <button type="button" id="btn-chat-error-browser" class="chat-host-btn">
           ${icons.externalLink(13)}
-          <span>Открыть в браузере</span>
+          <span>${tr('Открыть в браузере', 'Open in browser')}</span>
         </button>
       </div>
     `;
@@ -423,25 +427,25 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
             type="button"
             id="btn-chat-new"
             class="chat-tool-btn"
-            title="Новый чат (${escapeHtml(active.name)})"
+            title="${tr('Новый чат', 'New chat')} (${escapeHtml(active.name)})"
           >
             ${icons.plus(13)}
-            <span>Новый</span>
+            <span>${tr('Новый', 'New')}</span>
           </button>
           <button
             type="button"
             id="btn-chat-paste"
             class="chat-tool-btn"
-            title="Вставить текст из буфера обмена в поле ввода чата"
+            title="${tr('Вставить текст из буфера обмена в поле ввода чата', 'Paste clipboard text into chat input')}"
           >
             ${icons.clipboardPaste(13)}
-            <span>Вставить</span>
+            <span>${tr('Вставить', 'Paste')}</span>
           </button>
           <button
             type="button"
             id="btn-chat-reload"
             class="chat-tool-icon-btn"
-            title="Обновить страницу"
+            title="${tr('Обновить страницу', 'Reload page')}"
           >
             ${icons.refresh(13)}
           </button>
@@ -449,7 +453,7 @@ export function renderChatTab(cfg: ChatConfig, ui: ChatUiState): string {
             type="button"
             id="btn-chat-browser"
             class="chat-tool-icon-btn"
-            title="Открыть в браузере"
+            title="${tr('Открыть в браузере', 'Open in browser')}"
           >
             ${icons.externalLink(13)}
           </button>

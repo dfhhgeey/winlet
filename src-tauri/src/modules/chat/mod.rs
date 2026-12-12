@@ -260,8 +260,14 @@ fn sync_window_visibility_on_main(app: &AppHandle, show_label: Option<String>, r
 
 /// Быстрая проверка DNS-доступности хоста, чтобы при отсутствии интернета сразу показать понятную ошибку
 async fn check_host_dns(url: &Url) -> Result<(), String> {
+    let en = crate::i18n::runtime_is_en();
     let Some(host) = url.host_str().map(str::to_string) else {
-        return Err("Некорректный адрес сайта".to_string());
+        return Err(if en {
+            "Invalid website URL"
+        } else {
+            "Некорректный адрес сайта"
+        }
+        .to_string());
     };
     let port = url.port_or_known_default().unwrap_or(443);
 
@@ -277,7 +283,12 @@ async fn check_host_dns(url: &Url) -> Result<(), String> {
     if res {
         Ok(())
     } else {
-        Err("Нет подключения к сети или не удалось разрешить адрес сайта. Проверьте интернет/VPN.".to_string())
+        Err(if en {
+            "No network connection or failed to resolve host. Check your internet/VPN."
+        } else {
+            "Нет подключения к сети или не удалось разрешить адрес сайта. Проверьте интернет/VPN."
+        }
+        .to_string())
     }
 }
 
@@ -286,15 +297,22 @@ async fn check_host_dns(url: &Url) -> Result<(), String> {
 fn spawn_load_watchdog(app: AppHandle, provider_id: String, provider_name: String, seq: u64) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(15));
+        let en = crate::i18n::app_is_en(&app);
         let should_error = app
             .try_state::<ChatState>()
             .and_then(|s| {
                 let mut g = s.inner.lock().ok()?;
                 let rt = g.providers.get_mut(&provider_id)?;
                 if rt.load_seq == seq && rt.status == "loading" && !rt.ever_ready {
-                    let msg = format!(
-                        "{provider_name} не отвечает. Возможно, нет сети или сайт ограничен провайдером — проверьте VPN или откройте в браузере."
-                    );
+                    let msg = if en {
+                        format!(
+                            "{provider_name} is not responding. You may be offline or the site is restricted — check your VPN or open in browser."
+                        )
+                    } else {
+                        format!(
+                            "{provider_name} не отвечает. Возможно, нет сети или сайт ограничен провайдером — проверьте VPN или откройте в браузере."
+                        )
+                    };
                     rt.status = "error".to_string();
                     rt.error_message = Some(msg.clone());
                     Some((rt.current_url.clone(), msg))
@@ -339,8 +357,14 @@ async fn ensure_provider_window(
         return Ok((label, is_ready));
     }
 
-    let parsed_url = Url::parse(&provider.url)
-        .map_err(|e| format!("Некорректный URL провайдера {}: {e}", provider.name))?;
+    let en = crate::i18n::app_is_en(app);
+    let parsed_url = Url::parse(&provider.url).map_err(|e| {
+        if en {
+            format!("Invalid provider URL {}: {e}", provider.name)
+        } else {
+            format!("Некорректный URL провайдера {}: {e}", provider.name)
+        }
+    })?;
 
     // Быстро проверяем DNS до создания тяжёлого WebView2, чтобы без сети не мигал белый/ошибочный экран
     if let Err(net_err) = check_host_dns(&parsed_url).await {
@@ -465,9 +489,16 @@ async fn ensure_provider_window(
                 }
                 PageLoadEvent::Finished => {
                     if is_webview_error_url(&url_str) {
-                        let msg = format!(
-                            "Не удалось открыть {pname_for_load}: нет подключения к сети или сайт недоступен/заблокирован."
-                        );
+                        let en_load = crate::i18n::app_is_en(&app_for_load);
+                        let msg = if en_load {
+                            format!(
+                                "Failed to open {pname_for_load}: no network connection or the site is unavailable/blocked."
+                            )
+                        } else {
+                            format!(
+                                "Не удалось открыть {pname_for_load}: нет подключения к сети или сайт недоступен/заблокирован."
+                            )
+                        };
                         let saved_url = app_for_load
                             .try_state::<ChatState>()
                             .and_then(|s| {
@@ -528,9 +559,14 @@ async fn ensure_provider_window(
             }
         });
 
-    builder
-        .build()
-        .map_err(|e| format!("Не удалось создать окно чата {}: {e}", provider.name))?;
+    let en = crate::i18n::app_is_en(&app);
+    builder.build().map_err(|e| {
+        if en {
+            format!("Failed to create chat window {}: {e}", provider.name)
+        } else {
+            format!("Не удалось создать окно чата {}: {e}", provider.name)
+        }
+    })?;
 
     spawn_load_watchdog(app.clone(), provider.id.clone(), provider.name.clone(), seq);
     Ok((label, false))
@@ -544,8 +580,14 @@ pub async fn show_chat_webview(
     provider_id: String,
     rect: ChatRect,
 ) -> Result<ChatStatusPayload, String> {
-    let provider = find_provider_config(&app, &provider_id)
-        .ok_or_else(|| format!("Провайдер '{provider_id}' не найден в config.json"))?;
+    let en = crate::i18n::app_is_en(&app);
+    let provider = find_provider_config(&app, &provider_id).ok_or_else(|| {
+        if en {
+            format!("Provider '{provider_id}' not found in config.json")
+        } else {
+            format!("Провайдер '{provider_id}' не найден в config.json")
+        }
+    })?;
 
     {
         let mut g = state
@@ -607,8 +649,14 @@ pub async fn reload_chat_webview(
     provider_id: String,
     rect: ChatRect,
 ) -> Result<(), String> {
-    let provider = find_provider_config(&app, &provider_id)
-        .ok_or_else(|| format!("Провайдер '{provider_id}' не найден"))?;
+    let en = crate::i18n::app_is_en(&app);
+    let provider = find_provider_config(&app, &provider_id).ok_or_else(|| {
+        if en {
+            format!("Provider '{provider_id}' not found")
+        } else {
+            format!("Провайдер '{provider_id}' не найден")
+        }
+    })?;
     let label = provider_window_label(&provider_id);
 
     if let Some(win) = app.get_webview_window(&label) {
@@ -687,13 +735,24 @@ pub async fn new_chat_webview(
     provider_id: String,
     rect: ChatRect,
 ) -> Result<(), String> {
-    let provider = find_provider_config(&app, &provider_id)
-        .ok_or_else(|| format!("Провайдер '{provider_id}' не найден"))?;
+    let en = crate::i18n::app_is_en(&app);
+    let provider = find_provider_config(&app, &provider_id).ok_or_else(|| {
+        if en {
+            format!("Provider '{provider_id}' not found")
+        } else {
+            format!("Провайдер '{provider_id}' не найден")
+        }
+    })?;
     let label = provider_window_label(&provider_id);
 
     if let Some(win) = app.get_webview_window(&label) {
-        let parsed = Url::parse(&provider.url)
-            .map_err(|e| format!("Некорректный URL {}: {e}", provider.url))?;
+        let parsed = Url::parse(&provider.url).map_err(|e| {
+            if en {
+                format!("Invalid URL {}: {e}", provider.url)
+            } else {
+                format!("Некорректный URL {}: {e}", provider.url)
+            }
+        })?;
         if let Ok(mut g) = state.inner.lock() {
             g.active_provider = Some(provider_id.clone());
             g.panel_visible = true;
@@ -719,12 +778,23 @@ pub async fn paste_clipboard_into_chat(
     app: AppHandle,
     provider_id: String,
 ) -> Result<String, String> {
+    let en = crate::i18n::app_is_en(&app);
     let Some(clip_text) = read_clipboard_text_now()? else {
-        return Err("В буфере обмена нет текста".to_string());
+        return Err(if en {
+            "Clipboard has no text"
+        } else {
+            "В буфере обмена нет текста"
+        }
+        .to_string());
     };
     let label = provider_window_label(&provider_id);
     let Some(win) = app.get_webview_window(&label) else {
-        return Err("Чат ещё не загружен".to_string());
+        return Err(if en {
+            "Chat is not loaded yet"
+        } else {
+            "Чат ещё не загружен"
+        }
+        .to_string());
     };
 
     let json_text = serde_json::to_string(&clip_text)
@@ -782,8 +852,13 @@ pub async fn paste_clipboard_into_chat(
 }})();"#,
     );
 
-    win.eval(&js)
-        .map_err(|e| format!("Не удалось вставить текст в чат: {e}"))?;
+    win.eval(&js).map_err(|e| {
+        if en {
+            format!("Failed to paste text into chat: {e}")
+        } else {
+            format!("Не удалось вставить текст в чат: {e}")
+        }
+    })?;
 
     let preview: String = clip_text.trim().chars().take(36).collect();
     Ok(preview)
@@ -796,8 +871,14 @@ pub async fn open_chat_in_browser(
     state: State<'_, ChatState>,
     provider_id: String,
 ) -> Result<(), String> {
-    let provider = find_provider_config(&app, &provider_id)
-        .ok_or_else(|| format!("Провайдер '{provider_id}' не найден"))?;
+    let en = crate::i18n::app_is_en(&app);
+    let provider = find_provider_config(&app, &provider_id).ok_or_else(|| {
+        if en {
+            format!("Provider '{provider_id}' not found")
+        } else {
+            format!("Провайдер '{provider_id}' не найден")
+        }
+    })?;
 
     let url = state
         .inner

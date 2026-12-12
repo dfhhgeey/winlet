@@ -595,6 +595,8 @@ pub fn load_config() -> AppConfig {
                 dirty = true;
             }
             parsed.autostart = autostart::is_autostart_enabled();
+            parsed.language = crate::i18n::normalize_language(&parsed.language);
+            crate::i18n::set_runtime_language(&parsed.language);
             if dirty {
                 let _ = save_config(&parsed);
             }
@@ -603,6 +605,7 @@ pub fn load_config() -> AppConfig {
         Err(_) => {
             let mut default_cfg = AppConfig::default();
             default_cfg.autostart = autostart::is_autostart_enabled();
+            crate::i18n::set_runtime_language(&default_cfg.language);
             let _ = save_config(&default_cfg);
             default_cfg
         }
@@ -1100,7 +1103,9 @@ pub fn update_general_settings(
     };
 
     if lang_changed {
+        crate::i18n::set_runtime_language(&updated.language);
         crate::core::tray::refresh_tray_language(&app);
+        crate::modules::weather::trigger_weather_refresh(&app);
     }
 
     if skin_changed {

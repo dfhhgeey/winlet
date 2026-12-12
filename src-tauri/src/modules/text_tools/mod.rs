@@ -24,7 +24,9 @@ pub async fn translate_text(
 #[tauri::command]
 pub fn copy_text_to_clipboard(app: AppHandle, text: String) -> Result<(), String> {
     if text.is_empty() {
-        return Err("Поле текста пустое".to_string());
+        return Err(
+            crate::i18n::tr_app(&app, "Поле текста пустое", "Text field is empty").to_string(),
+        );
     }
     write_text_to_clipboard(&text)?;
     add_text_to_history_silent(&app, text);
@@ -45,7 +47,9 @@ pub async fn paste_text_to_previous_window(
     text: String,
 ) -> Result<(), String> {
     if text.is_empty() {
-        return Err("Поле текста пустое".to_string());
+        return Err(
+            crate::i18n::tr_app(&app, "Поле текста пустое", "Text field is empty").to_string(),
+        );
     }
     write_text_to_clipboard(&text)?;
     add_text_to_history_silent(&app, text);

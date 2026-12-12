@@ -133,7 +133,11 @@ pub fn trigger_weather_refresh(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn search_weather_cities(query: String) -> Result<Vec<CitySearchResult>, String> {
+pub async fn search_weather_cities(
+    app: AppHandle,
+    query: String,
+) -> Result<Vec<CitySearchResult>, String> {
+    let en = crate::i18n::app_is_en(&app);
     let trimmed = query.trim();
     if trimmed.chars().count() < 2 {
         return Ok(Vec::new());
@@ -165,7 +169,7 @@ pub async fn search_weather_cities(query: String) -> Result<Vec<CitySearchResult
         .query(&[
             ("name", trimmed),
             ("count", "6"),
-            ("language", "ru"),
+            ("language", if en { "en" } else { "ru" }),
             ("format", "json"),
         ])
         .send()
@@ -219,17 +223,18 @@ pub fn start_weather_poller(app: AppHandle) {
         thread::sleep(Duration::from_millis(400));
 
         loop {
-            let weather_cfg = {
+            let (weather_cfg, en) = {
                 let cfg_state = app.state::<Mutex<AppConfig>>();
                 cfg_state
                     .lock()
-                    .map(|c| c.weather.clone())
-                    .unwrap_or_default()
+                    .map(|c| (c.weather.clone(), crate::i18n::is_en_code(&c.language)))
+                    .unwrap_or_else(|_| (WeatherConfig::default(), crate::i18n::runtime_is_en()))
             };
 
             let updated = tauri::async_runtime::block_on(fetch_weather_with_fallback(
                 &weather_cfg,
                 &mut cached_ip_loc,
+                en,
             ));
 
             match updated {
@@ -280,6 +285,7 @@ pub fn start_weather_poller(app: AppHandle) {
 async fn fetch_weather_with_fallback(
     cfg: &WeatherConfig,
     cached_ip_loc: &mut Option<(String, f64, f64)>,
+    en: bool,
 ) -> Result<WeatherPayload, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(6))
@@ -290,30 +296,33 @@ async fn fetch_weather_with_fallback(
     let (city, lat, lon) = if !cfg.auto_location {
         if let (Some(lat), Some(lon)) = (cfg.manual_lat, cfg.manual_lon) {
             let name = if cfg.manual_city.trim().is_empty() {
-                "Выбранный город".to_string()
+                if en { "Selected city" } else { "Выбранный город" }.to_string()
             } else {
                 cfg.manual_city.trim().to_string()
             };
             (name, lat, lon)
         } else {
-            resolve_ip_location(&client, cached_ip_loc).await?
+            resolve_ip_location(&client, cached_ip_loc, en).await?
         }
     } else {
-        resolve_ip_location(&client, cached_ip_loc).await?
+        resolve_ip_location(&client, cached_ip_loc, en).await?
     };
 
-    fetch_open_meteo(&client, &city, lat, lon).await
+    fetch_open_meteo(&client, &city, lat, lon, en).await
 }
 
 async fn resolve_ip_location(
     client: &reqwest::Client,
     cached: &mut Option<(String, f64, f64)>,
+    en: bool,
 ) -> Result<(String, f64, f64), String> {
     if let Some(loc) = cached {
         return Ok(loc.clone());
     }
 
-    // 1. ipwho.is (HTTPS, локализованный город на русском)
+    let fallback_city = if en { "My city" } else { "Мой город" };
+
+    // 1. ipwho.is (HTTPS, локализованный город)
     #[derive(Deserialize)]
     struct IpWho {
         success: Option<bool>,
@@ -321,11 +330,19 @@ async fn resolve_ip_location(
         latitude: Option<f64>,
         longitude: Option<f64>,
     }
-    if let Ok(resp) = client.get("https://ipwho.is/?lang=ru").send().await {
+    let ipwho_url = if en {
+        "https://ipwho.is/?lang=en"
+    } else {
+        "https://ipwho.is/?lang=ru"
+    };
+    if let Ok(resp) = client.get(ipwho_url).send().await {
         if let Ok(data) = resp.json::<IpWho>().await {
             if data.success.unwrap_or(false) {
                 if let (Some(lat), Some(lon)) = (data.latitude, data.longitude) {
-                    let city = data.city.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Мой город".to_string());
+                    let city = data
+                        .city
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| fallback_city.to_string());
                     let res = (city, lat, lon);
                     *cached = Some(res.clone());
                     return Ok(res);
@@ -345,7 +362,10 @@ async fn resolve_ip_location(
         if let Ok(data) = resp.json::<GeoJs>().await {
             if let (Some(lat_s), Some(lon_s)) = (data.latitude, data.longitude) {
                 if let (Ok(lat), Ok(lon)) = (lat_s.parse::<f64>(), lon_s.parse::<f64>()) {
-                    let city = data.city.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Мой город".to_string());
+                    let city = data
+                        .city
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| fallback_city.to_string());
                     let res = (city, lat, lon);
                     *cached = Some(res.clone());
                     return Ok(res);
@@ -362,15 +382,19 @@ async fn resolve_ip_location(
         lat: Option<f64>,
         lon: Option<f64>,
     }
-    if let Ok(resp) = client
-        .get("http://ip-api.com/json/?lang=ru&fields=status,city,lat,lon")
-        .send()
-        .await
-    {
+    let ipapi_url = if en {
+        "http://ip-api.com/json/?lang=en&fields=status,city,lat,lon"
+    } else {
+        "http://ip-api.com/json/?lang=ru&fields=status,city,lat,lon"
+    };
+    if let Ok(resp) = client.get(ipapi_url).send().await {
         if let Ok(data) = resp.json::<IpApi>().await {
             if data.status.as_deref() == Some("success") {
                 if let (Some(lat), Some(lon)) = (data.lat, data.lon) {
-                    let city = data.city.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Мой город".to_string());
+                    let city = data
+                        .city
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| fallback_city.to_string());
                     let res = (city, lat, lon);
                     *cached = Some(res.clone());
                     return Ok(res);
@@ -448,6 +472,7 @@ async fn fetch_open_meteo(
     city: &str,
     lat: f64,
     lon: f64,
+    en: bool,
 ) -> Result<WeatherPayload, String> {
     let lat_s = format!("{lat:.4}");
     let lon_s = format!("{lon:.4}");
@@ -489,7 +514,7 @@ async fn fetch_open_meteo(
 
     let is_day = data.current.is_day != 0;
     let code = data.current.weather_code;
-    let (condition, theme) = describe_wmo(code, is_day);
+    let (condition, theme) = describe_wmo(code, is_day, en);
 
     let wind_deg = data.current.wind_direction_10m.round().clamp(0.0, 360.0) as u16;
     let pressure_hpa = data.current.surface_pressure.round().max(0.0) as u16;
@@ -552,7 +577,7 @@ async fn fetch_open_meteo(
         }
 
         let hour_label = if hourly.is_empty() {
-            "Сейчас".to_string()
+            if en { "Now" } else { "Сейчас" }.to_string()
         } else {
             time_iso
                 .split_once('T')
@@ -601,7 +626,7 @@ async fn fetch_open_meteo(
 
         daily.push(DailyForecastItem {
             date_iso: date_iso.clone(),
-            day_label: format_day_label(idx, date_iso),
+            day_label: format_day_label(idx, date_iso, en),
             weather_code: d_code,
             temp_min: t_min,
             temp_max: t_max,
@@ -610,7 +635,7 @@ async fn fetch_open_meteo(
         });
     }
 
-    let rain_alert = detect_next_hour_rain(&data, &hourly);
+    let rain_alert = detect_next_hour_rain(&data, &hourly, en);
 
     let uv_val = round_1(data.current.uv_index);
     let precip_prob = data
@@ -638,7 +663,7 @@ async fn fetch_open_meteo(
         is_day,
         wind_speed_ms: round_1(data.current.wind_speed_10m),
         wind_dir_deg: wind_deg,
-        wind_dir_label: wind_direction_label(wind_deg).to_string(),
+        wind_dir_label: wind_direction_label(wind_deg, en).to_string(),
         humidity: data.current.relative_humidity_2m.round().clamp(0.0, 100.0) as u8,
         pressure_mmhg,
         pressure_hpa,
@@ -648,7 +673,7 @@ async fn fetch_open_meteo(
         daily_precip_mm,
         precip_prob,
         uv_index: uv_val,
-        uv_label: uv_level_label(uv_val).to_string(),
+        uv_label: uv_level_label(uv_val, en).to_string(),
         today_min,
         today_max,
         rain_alert,
@@ -663,6 +688,7 @@ async fn fetch_open_meteo(
 fn detect_next_hour_rain(
     data: &OpenMeteoResponse,
     hourly: &[HourlyForecastItem],
+    en: bool,
 ) -> Option<String> {
     if let Some(ref m15) = data.minutely_15 {
         let now_str = data.current.time.as_str();
@@ -678,12 +704,20 @@ fn detect_next_hour_rain(
             if p_mm >= 0.1 || is_rain_wmo(m_code) {
                 let mins = (checked as u32) * 15;
                 if checked == 1 && (p_mm >= 0.1 || is_rain_wmo(data.current.weather_code)) {
-                    return Some("В ближайший час сохранится дождь".to_string());
+                    return Some(
+                        if en {
+                            "Rain will continue for the next hour"
+                        } else {
+                            "В ближайший час сохранится дождь"
+                        }
+                        .to_string(),
+                    );
                 }
-                return Some(format!(
-                    "В ближайшие {} мин ожидается дождь",
-                    mins.min(60)
-                ));
+                return Some(if en {
+                    format!("Rain expected in the next {} min", mins.min(60))
+                } else {
+                    format!("В ближайшие {} мин ожидается дождь", mins.min(60))
+                });
             }
             if checked >= 4 {
                 break;
@@ -694,16 +728,20 @@ fn detect_next_hour_rain(
     // Фоллбэк по ближайшему часовому интервалу
     for item in hourly.iter().take(2) {
         if item.precip_mm >= 0.1 || is_rain_wmo(item.weather_code) {
-            return Some(format!(
-                "В ближайший час ожидается дождь ({}%)",
-                item.precip_prob.max(50)
-            ));
+            let pct = item.precip_prob.max(50);
+            return Some(if en {
+                format!("Rain expected within the next hour ({pct}%)")
+            } else {
+                format!("В ближайший час ожидается дождь ({pct}%)")
+            });
         }
         if item.precip_prob >= 60 {
-            return Some(format!(
-                "В ближайший час вероятен дождь ({}%)",
-                item.precip_prob
-            ));
+            let pct = item.precip_prob;
+            return Some(if en {
+                format!("Rain likely within the next hour ({pct}%)")
+            } else {
+                format!("В ближайший час вероятен дождь ({pct}%)")
+            });
         }
     }
 
@@ -717,61 +755,73 @@ fn is_rain_wmo(code: u16) -> bool {
     )
 }
 
-fn describe_wmo(code: u16, is_day: bool) -> (&'static str, &'static str) {
+fn describe_wmo(code: u16, is_day: bool, en: bool) -> (&'static str, &'static str) {
+    let pick = |ru: &'static str, en_s: &'static str| if en { en_s } else { ru };
     match code {
-        0 => ("Ясно", if is_day { "sunny" } else { "night" }),
+        0 => (pick("Ясно", "Clear"), if is_day { "sunny" } else { "night" }),
         1 => (
-            "Преимущественно ясно",
+            pick("Преимущественно ясно", "Mainly clear"),
             if is_day { "sunny" } else { "night" },
         ),
         2 => (
-            "Переменная облачность",
+            pick("Переменная облачность", "Partly cloudy"),
             if is_day { "cloudy" } else { "night" },
         ),
-        3 => ("Пасмурно", if is_day { "cloudy" } else { "night" }),
-        45 | 48 => ("Туман", if is_day { "cloudy" } else { "night" }),
-        51 | 53 | 55 => ("Морось", "rain"),
-        56 | 57 => ("Ледяная морось", "rain"),
-        61 => ("Небольшой дождь", "rain"),
-        63 => ("Дождь", "rain"),
-        65 => ("Сильный дождь", "rain"),
-        66 | 67 => ("Ледяной дождь", "rain"),
-        71 => ("Небольшой снег", "snow"),
-        73 => ("Снег", "snow"),
-        75 | 77 => ("Снегопад", "snow"),
-        80..=82 => ("Ливень", "rain"),
-        85 | 86 => ("Снежный ливень", "snow"),
-        95 | 96 | 99 => ("Гроза", "storm"),
-        _ => ("Облачно", if is_day { "cloudy" } else { "night" }),
+        3 => (
+            pick("Пасмурно", "Overcast"),
+            if is_day { "cloudy" } else { "night" },
+        ),
+        45 | 48 => (
+            pick("Туман", "Fog"),
+            if is_day { "cloudy" } else { "night" },
+        ),
+        51 | 53 | 55 => (pick("Морось", "Drizzle"), "rain"),
+        56 | 57 => (pick("Ледяная морось", "Freezing drizzle"), "rain"),
+        61 => (pick("Небольшой дождь", "Light rain"), "rain"),
+        63 => (pick("Дождь", "Rain"), "rain"),
+        65 => (pick("Сильный дождь", "Heavy rain"), "rain"),
+        66 | 67 => (pick("Ледяной дождь", "Freezing rain"), "rain"),
+        71 => (pick("Небольшой снег", "Light snow"), "snow"),
+        73 => (pick("Снег", "Snow"), "snow"),
+        75 | 77 => (pick("Снегопад", "Heavy snow"), "snow"),
+        80..=82 => (pick("Ливень", "Showers"), "rain"),
+        85 | 86 => (pick("Снежный ливень", "Snow showers"), "snow"),
+        95 | 96 | 99 => (pick("Гроза", "Thunderstorm"), "storm"),
+        _ => (
+            pick("Облачно", "Cloudy"),
+            if is_day { "cloudy" } else { "night" },
+        ),
     }
 }
 
-fn wind_direction_label(deg: u16) -> &'static str {
-    const DIRS: [&str; 8] = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+fn wind_direction_label(deg: u16, en: bool) -> &'static str {
+    const DIRS_RU: [&str; 8] = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+    const DIRS_EN: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     let idx = (((deg as f32 + 22.5) / 45.0).floor() as usize) % 8;
-    DIRS[idx]
+    if en { DIRS_EN[idx] } else { DIRS_RU[idx] }
 }
 
-fn uv_level_label(uv: f32) -> &'static str {
+fn uv_level_label(uv: f32, en: bool) -> &'static str {
+    let pick = |ru: &'static str, en_s: &'static str| if en { en_s } else { ru };
     if uv < 3.0 {
-        "Низкий"
+        pick("Низкий", "Low")
     } else if uv < 6.0 {
-        "Умеренный"
+        pick("Умеренный", "Moderate")
     } else if uv < 8.0 {
-        "Высокий"
+        pick("Высокий", "High")
     } else if uv < 11.0 {
-        "Очень высокий"
+        pick("Очень высокий", "Very high")
     } else {
-        "Экстремальный"
+        pick("Экстремальный", "Extreme")
     }
 }
 
-fn format_day_label(idx: usize, date_iso: &str) -> String {
+fn format_day_label(idx: usize, date_iso: &str, en: bool) -> String {
     if idx == 0 {
-        return "Сегодня".to_string();
+        return if en { "Today" } else { "Сегодня" }.to_string();
     }
     if idx == 1 {
-        return "Завтра".to_string();
+        return if en { "Tomorrow" } else { "Завтра" }.to_string();
     }
 
     let parts: Vec<&str> = date_iso.split('-').collect();
@@ -781,8 +831,10 @@ fn format_day_label(idx: usize, date_iso: &str) -> String {
             parts[1].parse::<i32>(),
             parts[2].parse::<i32>(),
         ) {
-            const DOW: [&str; 7] = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-            return DOW[day_of_week(y, m, d)].to_string();
+            const DOW_RU: [&str; 7] = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+            const DOW_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            let d_idx = day_of_week(y, m, d);
+            return if en { DOW_EN[d_idx] } else { DOW_RU[d_idx] }.to_string();
         }
     }
 
