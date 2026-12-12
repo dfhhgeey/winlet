@@ -57,12 +57,12 @@ pub fn open_terminal() -> Result<(), String> {
 
 /// Открывает системный диалог выбора программы или ярлыка (.exe / .lnk) в STA COM потоке
 #[cfg(windows)]
-pub fn pick_shortcut_file_dialog() -> Option<String> {
+pub fn pick_shortcut_file_dialog(en: bool) -> Option<String> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
 
-    let picked = unsafe { run_file_open_dialog() };
+    let picked = unsafe { run_file_open_dialog(en) };
 
     unsafe {
         CoUninitialize();
@@ -71,11 +71,15 @@ pub fn pick_shortcut_file_dialog() -> Option<String> {
 }
 
 #[cfg(windows)]
-unsafe fn run_file_open_dialog() -> Option<String> {
+unsafe fn run_file_open_dialog(en: bool) -> Option<String> {
     let dialog: IFileOpenDialog =
         CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
 
-    let _ = dialog.SetTitle(w!("Выберите приложение или ярлык"));
+    let _ = dialog.SetTitle(if en {
+        w!("Select an app or shortcut")
+    } else {
+        w!("Выберите приложение или ярлык")
+    });
     if let Ok(mut opts) = dialog.GetOptions() {
         opts |= FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS;
         let _ = dialog.SetOptions(opts);
@@ -83,11 +87,19 @@ unsafe fn run_file_open_dialog() -> Option<String> {
 
     let filters = [
         COMDLG_FILTERSPEC {
-            pszName: w!("Приложения и ярлыки (*.exe; *.lnk)"),
+            pszName: if en {
+                w!("Apps & shortcuts (*.exe; *.lnk)")
+            } else {
+                w!("Приложения и ярлыки (*.exe; *.lnk)")
+            },
             pszSpec: w!("*.exe;*.lnk;*.bat;*.cmd;*.url"),
         },
         COMDLG_FILTERSPEC {
-            pszName: w!("Все файлы (*.*)"),
+            pszName: if en {
+                w!("All files (*.*)")
+            } else {
+                w!("Все файлы (*.*)")
+            },
             pszSpec: w!("*.*"),
         },
     ];
@@ -105,6 +117,6 @@ unsafe fn run_file_open_dialog() -> Option<String> {
 }
 
 #[cfg(not(windows))]
-pub fn pick_shortcut_file_dialog() -> Option<String> {
+pub fn pick_shortcut_file_dialog(_en: bool) -> Option<String> {
     None
 }

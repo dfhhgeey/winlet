@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { AppShortcut, RecordingStatePayload } from '../../core/types';
 import { icons } from '../../ui/icons';
 import { formatRecDuration } from '../stats';
@@ -20,16 +21,24 @@ interface ActionTileDef {
   ready: boolean;
 }
 
-export const ACTION_TILES: ActionTileDef[] = [
-  { id: 'region', label: 'Область', icon: icons.crop(15), ready: true },
-  { id: 'fullscreen', label: 'Весь экран', icon: icons.monitor(15), ready: true },
-  { id: 'qr', label: 'QR-код', icon: icons.qr(15), ready: true },
-  { id: 'ocr', label: 'Текст с экрана', icon: icons.scanText(15), ready: true },
-  { id: 'picker', label: 'Пипетка', icon: icons.pipette(15), ready: true },
-  { id: 'record', label: 'Запись экрана', icon: icons.video(15), ready: true },
-  { id: 'voice', label: 'Голос в текст', icon: icons.mic(15), ready: true },
-  { id: 'terminal', label: 'Терминал', icon: icons.terminal(15), ready: true },
-];
+export function getActionTiles(): ActionTileDef[] {
+  return [
+    { id: 'region', label: tr('Область', 'Region'), icon: icons.crop(15), ready: true },
+    { id: 'fullscreen', label: tr('Весь экран', 'Full screen'), icon: icons.monitor(15), ready: true },
+    { id: 'qr', label: tr('QR-код', 'QR Code'), icon: icons.qr(15), ready: true },
+    { id: 'ocr', label: tr('Текст с экрана', 'Screen OCR'), icon: icons.scanText(15), ready: true },
+    { id: 'picker', label: tr('Пипетка', 'Eyedropper'), icon: icons.pipette(15), ready: true },
+    { id: 'record', label: tr('Запись экрана', 'Record screen'), icon: icons.video(15), ready: true },
+    { id: 'voice', label: tr('Голос в текст', 'Voice typing'), icon: icons.mic(15), ready: true },
+    { id: 'terminal', label: tr('Терминал', 'Terminal'), icon: icons.terminal(15), ready: true },
+  ];
+}
+
+export const ACTION_TILES: ActionTileDef[] = getActionTiles();
+
+export function getActionTileCatalog(): Array<{ id: ActionTileId; label: string }> {
+  return getActionTiles().map((t) => ({ id: t.id, label: t.label }));
+}
 
 export const ACTION_TILE_CATALOG: Array<{ id: ActionTileId; label: string }> = ACTION_TILES.map(
   (t) => ({ id: t.id, label: t.label }),
@@ -51,17 +60,18 @@ export function renderActionTiles(
   const isRec = Boolean(recording?.recording);
   const filterSet =
     allowedIds && allowedIds.length > 0 ? new Set<ActionTileId>(allowedIds) : null;
+  const allTiles = getActionTiles();
   const visibleTiles = filterSet
-    ? ACTION_TILES.filter((t) => filterSet.has(t.id))
-    : ACTION_TILES;
+    ? allTiles.filter((t) => filterSet.has(t.id))
+    : allTiles;
   const tilesHtml = visibleTiles.map((tile) => {
     const recActive = tile.id === 'record' && isRec;
     const label = recActive
-      ? `Стоп · ${formatRecDuration(recording?.elapsed_sec ?? 0)}`
+      ? `${tr('Стоп', 'Stop')} · ${formatRecDuration(recording?.elapsed_sec ?? 0)}`
       : tile.label;
     const icon = recActive ? '<span class="rec-live-dot"></span>' : tile.icon;
     const title = recActive
-      ? 'Нажмите, чтобы остановить запись и сохранить MP4'
+      ? tr('Нажмите, чтобы остановить запись и сохранить MP4', 'Click to stop recording and save MP4')
       : tile.label;
 
     return `
@@ -99,7 +109,7 @@ export function renderShortcutsDock(
           class="shortcut-item"
           data-shortcut-id="${escapeHtml(sc.id)}"
           data-shortcut-path="${escapeHtml(sc.path)}"
-          title="${escapeHtml(sc.name)} — ЛКМ: запуск · Перетащить: порядок · ПКМ: удалить"
+          title="${escapeHtml(sc.name)} — ${tr('ЛКМ: запуск · Перетащить: порядок · ПКМ: удалить', 'Click: launch · Drag: reorder · Right-click: remove')}"
         >
           <span class="shortcut-icon-box">${imgHtml}</span>
           <span class="shortcut-name">${escapeHtml(sc.name)}</span>
@@ -110,7 +120,7 @@ export function renderShortcutsDock(
 
   const hintHtml =
     shortcuts.length === 0
-      ? `<span class="shortcuts-empty-hint">${isCustom ? 'Нажмите «+», чтобы добавить ярлыки в эту полку' : 'Перетащите .exe или .lnk сюда'}</span>`
+      ? `<span class="shortcuts-empty-hint">${isCustom ? tr('Нажмите «+», чтобы добавить ярлыки в эту полку', 'Click “+” to add shortcuts to this dock') : tr('Перетащите .exe или .lnk сюда', 'Drop .exe or .lnk here')}</span>`
       : '';
 
   return `
@@ -126,7 +136,7 @@ export function renderShortcutsDock(
         type="button"
         class="shortcut-add-btn"
         ${isCustom ? `data-custom-dock-add="${escapeHtml(customDockWidgetId || '')}"` : 'id="btn-add-shortcut"'}
-        title="Добавить приложение (.exe / .lnk)"
+        title="${tr('Добавить приложение (.exe / .lnk)', 'Add application (.exe / .lnk)')}"
       >
         ${icons.plus(16)}
       </button>

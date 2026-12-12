@@ -37,8 +37,8 @@ pub async fn widgets_get_top_processes(
 }
 
 #[tauri::command]
-pub async fn widgets_kill_process(pid: u32) -> Result<(), String> {
-    kill_process_by_pid(pid)
+pub async fn widgets_kill_process(app: AppHandle, pid: u32) -> Result<(), String> {
+    kill_process_by_pid(pid, crate::i18n::app_is_en(&app))
 }
 
 #[tauri::command]
@@ -72,9 +72,10 @@ pub async fn widgets_get_cleanup_stats() -> Result<CleanupStats, String> {
 }
 
 #[tauri::command]
-pub async fn widgets_empty_recycle_bin() -> Result<CleanupStats, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        empty_recycle_bin_now()?;
+pub async fn widgets_empty_recycle_bin(app: AppHandle) -> Result<CleanupStats, String> {
+    let en = crate::i18n::app_is_en(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        empty_recycle_bin_now(en)?;
         Ok(read_cleanup_stats())
     })
     .await
@@ -100,8 +101,12 @@ pub async fn widgets_list_audio_outputs() -> Result<Vec<AudioOutputInfo>, String
 }
 
 #[tauri::command]
-pub async fn widgets_set_audio_output(device_id: String) -> Result<Vec<AudioOutputInfo>, String> {
-    tauri::async_runtime::spawn_blocking(move || set_default_audio_output(&device_id))
+pub async fn widgets_set_audio_output(
+    app: AppHandle,
+    device_id: String,
+) -> Result<Vec<AudioOutputInfo>, String> {
+    let en = crate::i18n::app_is_en(&app);
+    tauri::async_runtime::spawn_blocking(move || set_default_audio_output(&device_id, en))
         .await
         .map_err(|e| format!("Audio output switch failed: {e}"))?
 }
@@ -122,16 +127,27 @@ pub async fn widgets_get_local_ports() -> Result<Vec<LocalPortInfo>, String> {
 
 #[tauri::command]
 pub async fn widgets_get_crypto_rates(
+    app: AppHandle,
     state: State<'_, WidgetsState>,
     force_refresh: Option<bool>,
 ) -> Result<CryptoRatesPayload, String> {
-    get_crypto_rates(&state.crypto_cache, force_refresh.unwrap_or(false)).await
+    get_crypto_rates(
+        &state.crypto_cache,
+        force_refresh.unwrap_or(false),
+        crate::i18n::app_is_en(&app),
+    )
+    .await
 }
 
 #[tauri::command]
-pub async fn widgets_run_macro(command: String, shell: Option<String>) -> Result<MacroRunResult, String> {
+pub async fn widgets_run_macro(
+    app: AppHandle,
+    command: String,
+    shell: Option<String>,
+) -> Result<MacroRunResult, String> {
+    let en = crate::i18n::app_is_en(&app);
     let sh = shell.unwrap_or_else(|| "powershell".to_string());
-    tauri::async_runtime::spawn_blocking(move || run_shell_macro_now(&command, &sh))
+    tauri::async_runtime::spawn_blocking(move || run_shell_macro_now(&command, &sh, en))
         .await
         .map_err(|e| format!("Macro execution failed: {e}"))
 }

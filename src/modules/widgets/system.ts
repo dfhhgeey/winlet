@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   AudioOutputInfo,
   CleanupStats,
@@ -49,15 +50,15 @@ function escapeHtml(text: string): string {
 }
 
 export function formatBytesCompact(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 МБ';
+  if (!Number.isFinite(bytes) || bytes <= 0) return `0 ${tr('МБ', 'MB')}`;
   const mb = bytes / (1024 * 1024);
   if (mb < 1) {
-    return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+    return `${Math.max(1, Math.round(bytes / 1024))} ${tr('КБ', 'KB')}`;
   }
   if (mb < 1024) {
-    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} МБ`;
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} ${tr('МБ', 'MB')}`;
   }
-  return `${(mb / 1024).toFixed(2)} ГБ`;
+  return `${(mb / 1024).toFixed(2)} ${tr('ГБ', 'GB')}`;
 }
 
 export function formatPowerCountdown(targetUnixMs: number): string {
@@ -76,13 +77,16 @@ export function renderTopProcessesWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Топ-5 процессов';
+  const heading = (widget.title || '').trim() || tr('Топ-5 процессов', 'Top 5 Processes');
   const rowsHtml =
     rt.processes.length > 0
       ? rt.processes
           .map((p) => {
             const confirming = rt.confirmKillPid === p.pid;
-            const ramLabel = p.ram_mb >= 1024 ? `${(p.ram_mb / 1024).toFixed(1)} ГБ` : `${Math.round(p.ram_mb)} МБ`;
+            const ramLabel =
+              p.ram_mb >= 1024
+                ? `${(p.ram_mb / 1024).toFixed(1)} ${tr('ГБ', 'GB')}`
+                : `${Math.round(p.ram_mb)} ${tr('МБ', 'MB')}`;
             return `
               <div class="wg-proc-row">
                 <span class="wg-proc-name" title="${escapeHtml(p.name)} (PID ${p.pid})">${escapeHtml(p.name)}</span>
@@ -92,13 +96,13 @@ export function renderTopProcessesWidget(
                   type="button"
                   class="wg-kill-btn ${confirming ? 'is-confirm' : ''}"
                   data-wg-kill-pid="${p.pid}"
-                  title="${confirming ? 'Нажмите ещё раз для завершения процесса' : `Завершить ${escapeHtml(p.name)}`}"
-                >${confirming ? 'Точно?' : '×'}</button>
+                  title="${confirming ? tr('Нажмите ещё раз для завершения процесса', 'Click again to terminate process') : `${tr('Завершить', 'Terminate')} ${escapeHtml(p.name)}`}"
+                >${confirming ? tr('Точно?', 'Sure?') : '×'}</button>
               </div>
             `;
           })
           .join('')
-      : '<div class="wg-muted">Сбор списка процессов…</div>';
+      : `<div class="wg-muted">${tr('Сбор списка процессов…', 'Scanning processes…')}</div>`;
 
   return `
     <div class="wg-card wg-processes">
@@ -115,7 +119,7 @@ export function renderTopProcessesWidget(
             class="wg-mini-pill ${rt.procSortBy === 'ram' ? 'is-active' : ''}"
             data-wg-proc-sort="ram"
           >RAM</button>
-          <button type="button" class="wg-icon-btn" data-wg-proc-refresh="${escapeHtml(widget.id)}" title="Обновить">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-proc-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить', 'Refresh')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-proc-list">${rowsHtml}</div>
@@ -128,20 +132,20 @@ export function renderPowerTimerWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Таймер ПК';
+  const heading = (widget.title || '').trim() || tr('Таймер ПК', 'PC Power Timer');
   const modeLabels: Record<string, string> = {
-    sleep: 'Сон',
-    shutdown: 'Выкл',
-    reboot: 'Рестарт',
+    sleep: tr('Сон', 'Sleep'),
+    shutdown: tr('Выкл', 'Shutdown'),
+    reboot: tr('Рестарт', 'Restart'),
   };
 
   if (rt.powerStatus.active) {
     const modeTitle =
       rt.powerStatus.mode === 'shutdown'
-        ? 'Выключение ПК'
+        ? tr('Выключение ПК', 'PC Shutdown')
         : rt.powerStatus.mode === 'reboot'
-          ? 'Перезагрузка ПК'
-          : 'Переход в сон';
+          ? tr('Перезагрузка ПК', 'PC Restart')
+          : tr('Переход в сон', 'PC Sleep');
     return `
       <div class="wg-card wg-power is-armed">
         <div class="wg-head">
@@ -150,7 +154,7 @@ export function renderPowerTimerWidget(
         </div>
         <div class="wg-power-armed-row">
           <span class="wg-power-clock" data-wg-power-clock="${escapeHtml(widget.id)}">${formatPowerCountdown(rt.powerStatus.target_unix_ms)}</span>
-          <button type="button" class="wg-btn-sm is-danger" data-wg-power-cancel="${escapeHtml(widget.id)}">Отменить</button>
+          <button type="button" class="wg-btn-sm is-danger" data-wg-power-cancel="${escapeHtml(widget.id)}">${tr('Отменить', 'Cancel')}</button>
         </div>
       </div>
     `;
@@ -182,9 +186,9 @@ export function renderPowerTimerWidget(
     '</div>\n  ',
     `</div>
       <div class="wg-power-controls">
-        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:15">15м</button>
-        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:30">30м</button>
-        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:60">1ч</button>
+        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:15">15${tr('м', 'm')}</button>
+        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:30">30${tr('м', 'm')}</button>
+        <button type="button" class="wg-chip-btn" data-wg-power-preset="${escapeHtml(widget.id)}:60">1${tr('ч', 'h')}</button>
         <div class="wg-power-custom">
           <input
             type="number"
@@ -193,9 +197,9 @@ export function renderPowerTimerWidget(
             class="wg-num-input widget-focus-input"
             data-wg-power-mins="${escapeHtml(widget.id)}"
             value="${escapeHtml(rt.powerCustomMins)}"
-            title="Минуты"
+            title="${tr('Минуты', 'Minutes')}"
           />
-          <button type="button" class="wg-btn-sm" data-wg-power-start="${escapeHtml(widget.id)}">Пуск</button>
+          <button type="button" class="wg-btn-sm" data-wg-power-start="${escapeHtml(widget.id)}">${tr('Пуск', 'Start')}</button>
         </div>
       </div>
     </div>
@@ -208,29 +212,29 @@ export function renderCleanupToolWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Очистка системы';
+  const heading = (widget.title || '').trim() || tr('Очистка системы', 'System Cleanup');
   const st = rt.cleanupStats;
   const binText = st
-    ? `${formatBytesCompact(st.recycle_bytes)} · ${st.recycle_items} шт.`
+    ? `${formatBytesCompact(st.recycle_bytes)} · ${st.recycle_items} ${tr('шт.', 'items')}`
     : rt.cleanupBusy === 'scan'
-      ? 'Подсчёт…'
+      ? tr('Подсчёт…', 'Scanning…')
       : '—';
   const tempText = st
     ? formatBytesCompact(st.temp_bytes)
     : rt.cleanupBusy === 'scan'
-      ? 'Подсчёт…'
+      ? tr('Подсчёт…', 'Scanning…')
       : '—';
 
   return `
     <div class="wg-card wg-cleanup">
       <div class="wg-head">
         <span class="wg-head-title">${icons.trash(13)} ${escapeHtml(heading)}</span>
-        <button type="button" class="wg-icon-btn" data-wg-cleanup-refresh="${escapeHtml(widget.id)}" title="Пересчитать размер">${icons.refresh(11)}</button>
+        <button type="button" class="wg-icon-btn" data-wg-cleanup-refresh="${escapeHtml(widget.id)}" title="${tr('Пересчитать размер', 'Recalculate size')}">${icons.refresh(11)}</button>
       </div>
       <div class="wg-clean-rows">
         <div class="wg-clean-row">
           <div class="wg-clean-info">
-            <span class="wg-clean-lbl">Корзина</span>
+            <span class="wg-clean-lbl">${tr('Корзина', 'Recycle Bin')}</span>
             <span class="wg-clean-val">${escapeHtml(binText)}</span>
           </div>
           <button
@@ -238,7 +242,7 @@ export function renderCleanupToolWidget(
             class="wg-btn-sm"
             data-wg-empty-bin="${escapeHtml(widget.id)}"
             ${rt.cleanupBusy === 'bin' ? 'disabled' : ''}
-          >${rt.cleanupBusy === 'bin' ? '…' : 'Очистить'}</button>
+          >${rt.cleanupBusy === 'bin' ? '…' : tr('Очистить', 'Empty')}</button>
         </div>
         <div class="wg-clean-row">
           <div class="wg-clean-info">
@@ -250,7 +254,7 @@ export function renderCleanupToolWidget(
             class="wg-btn-sm"
             data-wg-clean-temp="${escapeHtml(widget.id)}"
             ${rt.cleanupBusy === 'temp' ? 'disabled' : ''}
-          >${rt.cleanupBusy === 'temp' ? '…' : 'Очистить'}</button>
+          >${rt.cleanupBusy === 'temp' ? '…' : tr('Очистить', 'Clean')}</button>
         </div>
       </div>
     </div>
@@ -262,7 +266,7 @@ export function renderAudioOutputsWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Аудиовыход';
+  const heading = (widget.title || '').trim() || tr('Аудиовыход', 'Audio Output');
   const rowsHtml =
     rt.audioOutputs.length > 0
       ? rt.audioOutputs
@@ -281,13 +285,13 @@ export function renderAudioOutputsWidget(
           `,
           )
           .join('')
-      : '<div class="wg-muted">Нет активных устройств вывода</div>';
+      : `<div class="wg-muted">${tr('Нет активных устройств вывода', 'No active output devices')}</div>`;
 
   return `
     <div class="wg-card wg-audio-outputs">
       <div class="wg-head">
         <span class="wg-head-title">${icons.headphones(13)} ${escapeHtml(heading)}</span>
-        <button type="button" class="wg-icon-btn" data-wg-audio-refresh="${escapeHtml(widget.id)}" title="Обновить список">${icons.refresh(11)}</button>
+        <button type="button" class="wg-icon-btn" data-wg-audio-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить список', 'Refresh list')}">${icons.refresh(11)}</button>
       </div>
       <div class="wg-audio-out-list">${rowsHtml}</div>
     </div>
@@ -299,16 +303,16 @@ export function renderGpuStatusWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Видеокарта GPU';
+  const heading = (widget.title || '').trim() || tr('Видеокарта GPU', 'GPU Status');
   const g = rt.gpuStatus;
   if (!g || !g.available) {
     return `
       <div class="wg-card wg-gpu">
         <div class="wg-head">
           <span class="wg-head-title">${icons.monitor(13)} ${escapeHtml(heading)}</span>
-          <button type="button" class="wg-icon-btn" data-wg-gpu-refresh="${escapeHtml(widget.id)}" title="Обновить">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-gpu-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить', 'Refresh')}">${icons.refresh(11)}</button>
         </div>
-        <div class="wg-muted">Получение данных GPU…</div>
+        <div class="wg-muted">${tr('Получение данных GPU…', 'Fetching GPU stats…')}</div>
       </div>
     `;
   }
@@ -320,11 +324,12 @@ export function renderGpuStatusWidget(
     vramUsed !== null && vramTotal && vramTotal > 0
       ? Math.min(100, Math.round((vramUsed / vramTotal) * 100))
       : 0;
+  const gbUnit = tr('ГБ', 'GB');
   const vramText =
     vramUsed !== null && vramTotal
-      ? `${(vramUsed / 1024).toFixed(1)}/${(vramTotal / 1024).toFixed(1)} ГБ`
+      ? `${(vramUsed / 1024).toFixed(1)}/${(vramTotal / 1024).toFixed(1)} ${gbUnit}`
       : vramTotal
-        ? `${(vramTotal / 1024).toFixed(1)} ГБ`
+        ? `${(vramTotal / 1024).toFixed(1)} ${gbUnit}`
         : '—';
 
   return `
@@ -333,7 +338,7 @@ export function renderGpuStatusWidget(
         <span class="wg-head-title" title="${escapeHtml(g.name)}">${icons.monitor(13)} ${escapeHtml(g.name || heading)}</span>
         <div class="wg-head-actions">
           ${g.temp_c !== null ? `<span class="wg-gpu-temp">${g.temp_c}°C</span>` : ''}
-          <button type="button" class="wg-icon-btn" data-wg-gpu-refresh="${escapeHtml(widget.id)}" title="Обновить">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-gpu-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить', 'Refresh')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-gpu-bars">
@@ -357,7 +362,7 @@ export function renderLocalPortsWidget(
   widget: TabWidgetInstance,
   rt: SystemWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Локальные порты';
+  const heading = (widget.title || '').trim() || tr('Локальные порты', 'Local Ports');
   const rowsHtml =
     rt.localPorts.length > 0
       ? rt.localPorts
@@ -371,19 +376,19 @@ export function renderLocalPortsWidget(
                   type="button"
                   class="wg-icon-btn"
                   data-wg-open-path="http://localhost:${item.port}"
-                  title="Открыть http://localhost:${item.port}"
+                  title="${tr('Открыть', 'Open')} http://localhost:${item.port}"
                 >${icons.externalLink(11)}</button>
                 <button
                   type="button"
                   class="wg-kill-btn ${confirming ? 'is-confirm' : ''}"
                   data-wg-kill-pid="${item.pid}"
-                  title="${confirming ? 'Нажмите ещё раз, чтобы остановить процесс' : `Остановить ${escapeHtml(item.process_name)}`}"
-                >${confirming ? 'Точно?' : '×'}</button>
+                  title="${confirming ? tr('Нажмите ещё раз, чтобы остановить процесс', 'Click again to stop process') : `${tr('Остановить', 'Stop')} ${escapeHtml(item.process_name)}`}"
+                >${confirming ? tr('Точно?', 'Sure?') : '×'}</button>
               </div>
             `;
           })
           .join('')
-      : '<div class="wg-muted">Нет открытых TCP-портов</div>';
+      : `<div class="wg-muted">${tr('Нет открытых TCP-портов', 'No open TCP ports')}</div>`;
 
   return `
     <div class="wg-card wg-ports">
@@ -391,7 +396,7 @@ export function renderLocalPortsWidget(
         <span class="wg-head-title">${icons.network(13)} ${escapeHtml(heading)}</span>
         <div class="wg-head-actions">
           <span class="wg-head-val">${rt.localPorts.length}</span>
-          <button type="button" class="wg-icon-btn" data-wg-ports-refresh="${escapeHtml(widget.id)}" title="Сканировать порты">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-ports-refresh="${escapeHtml(widget.id)}" title="${tr('Сканировать порты', 'Scan ports')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-ports-list">${rowsHtml}</div>

@@ -303,17 +303,31 @@ pub fn read_top_processes(sampler: &Mutex<ProcessSamplerState>, sort_by: &str) -
 }
 
 /// Завершает процесс по PID (защищает критические системные PID и сам Win Island)
-pub fn kill_process_by_pid(pid: u32) -> Result<(), String> {
+pub fn kill_process_by_pid(pid: u32, en: bool) -> Result<(), String> {
     if pid == 0 || pid == 4 || pid == std::process::id() {
-        return Err("Нельзя завершить этот системный процесс".to_string());
+        return Err(if en {
+            "Cannot terminate this critical system process".to_string()
+        } else {
+            "Нельзя завершить этот системный процесс".to_string()
+        });
     }
 
     #[cfg(windows)]
     unsafe {
-        let handle = OpenProcess(PROCESS_TERMINATE, false, pid)
-            .map_err(|_| "Нет прав или процесс уже завершён".to_string())?;
-        let res = TerminateProcess(handle, 1)
-            .map_err(|e| format!("Не удалось завершить процесс: {e}"));
+        let handle = OpenProcess(PROCESS_TERMINATE, false, pid).map_err(|_| {
+            if en {
+                "Access denied or process already exited".to_string()
+            } else {
+                "Нет прав или процесс уже завершён".to_string()
+            }
+        })?;
+        let res = TerminateProcess(handle, 1).map_err(|e| {
+            if en {
+                format!("Failed to terminate process: {e}")
+            } else {
+                format!("Не удалось завершить процесс: {e}")
+            }
+        });
         let _ = CloseHandle(handle);
         res
     }
@@ -382,7 +396,7 @@ pub fn read_cleanup_stats() -> CleanupStats {
 }
 
 /// Очищает Корзину Windows без диалогов подтверждения
-pub fn empty_recycle_bin_now() -> Result<(), String> {
+pub fn empty_recycle_bin_now(en: bool) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
         let flags = SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND;
@@ -391,7 +405,11 @@ pub fn empty_recycle_bin_now() -> Result<(), String> {
             // Когда корзина уже пуста, Windows возвращает E_UNEXPECTED (0x8000FFFF)
             let code = hr.unwrap_err().code().0 as u32;
             if code != 0x8000_FFFF {
-                return Err(format!("Не удалось очистить корзину (0x{code:08X})"));
+                return Err(if en {
+                    format!("Failed to empty Recycle Bin (0x{code:08X})")
+                } else {
+                    format!("Не удалось очистить корзину (0x{code:08X})")
+                });
             }
         }
     }

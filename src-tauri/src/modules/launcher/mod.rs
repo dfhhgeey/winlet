@@ -126,7 +126,8 @@ pub fn get_shortcuts(state: State<'_, Mutex<AppConfig>>) -> Vec<AppShortcut> {
 
 #[tauri::command]
 pub async fn pick_and_add_shortcut(app: AppHandle) -> Result<Option<AppShortcut>, String> {
-    let selected = tauri::async_runtime::spawn_blocking(pick_shortcut_file_dialog)
+    let en = crate::i18n::app_is_en(&app);
+    let selected = tauri::async_runtime::spawn_blocking(move || pick_shortcut_file_dialog(en))
         .await
         .map_err(|e| format!("Dialog task failed: {e}"))?;
 
@@ -140,8 +141,9 @@ pub async fn pick_and_add_shortcut(app: AppHandle) -> Result<Option<AppShortcut>
 
 /// Выбирает ярлык (.exe/.lnk) с извлечением иконки для тематической полки виджета (без записи в общий док)
 #[tauri::command]
-pub async fn pick_custom_shortcut_entry() -> Result<Option<AppShortcut>, String> {
-    let selected = tauri::async_runtime::spawn_blocking(pick_shortcut_file_dialog)
+pub async fn pick_custom_shortcut_entry(app: AppHandle) -> Result<Option<AppShortcut>, String> {
+    let en = crate::i18n::app_is_en(&app);
+    let selected = tauri::async_runtime::spawn_blocking(move || pick_shortcut_file_dialog(en))
         .await
         .map_err(|e| format!("Dialog task failed: {e}"))?;
 

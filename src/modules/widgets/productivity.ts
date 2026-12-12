@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type { TabWidgetInstance } from '../../core/types';
 import { icons } from '../../ui/icons';
 import { formatRecDuration } from '../stats';
@@ -75,9 +76,9 @@ export function getTodosFromWidget(widget: TabWidgetInstance): TodoItem[] {
 
 export function getDefaultHabits(): HabitItem[] {
   return [
-    { id: 'hab-water', name: 'Вода 2л', streak: 0, last_done: '' },
-    { id: 'hab-sport', name: 'Зарядка', streak: 0, last_done: '' },
-    { id: 'hab-read', name: 'Чтение', streak: 0, last_done: '' },
+    { id: 'hab-water', name: tr('Вода 2л', 'Water 2L'), streak: 0, last_done: '' },
+    { id: 'hab-sport', name: tr('Зарядка', 'Workout'), streak: 0, last_done: '' },
+    { id: 'hab-read', name: tr('Чтение', 'Reading'), streak: 0, last_done: '' },
   ];
 }
 
@@ -95,8 +96,8 @@ export function getHabitsFromWidget(widget: TabWidgetInstance): HabitItem[] {
 
 export function getDefaultTallies(): TallyItem[] {
   return [
-    { id: 'tal-1', name: 'Подходы', value: 0 },
-    { id: 'tal-2', name: 'Стаканы', value: 0 },
+    { id: 'tal-1', name: tr('Подходы', 'Sets'), value: 0 },
+    { id: 'tal-2', name: tr('Стаканы', 'Cups'), value: 0 },
   ];
 }
 
@@ -116,14 +117,14 @@ export function getDefaultCountdownTarget(): { label: string; date: string } {
   const now = new Date();
   const nextYear = now.getFullYear() + 1;
   return {
-    label: `Новый ${nextYear} год`,
+    label: tr(`Новый ${nextYear} год`, `New Year ${nextYear}`),
     date: `${nextYear}-01-01`,
   };
 }
 
 // 16. Мини-список дел (To-Do)
 export function renderTodoWidget(widget: TabWidgetInstance): string {
-  const heading = (widget.title || '').trim() || 'Список дел';
+  const heading = (widget.title || '').trim() || tr('Список дел', 'To-Do List');
   const items = getTodosFromWidget(widget);
   const doneCount = items.filter((i) => i.done).length;
   const sorted = [...items].sort((a, b) => Number(a.done) - Number(b.done));
@@ -138,20 +139,20 @@ export function renderTodoWidget(widget: TabWidgetInstance): string {
               type="button"
               class="wg-todo-check ${item.done ? 'is-done' : ''}"
               data-wg-todo-toggle="${escapeHtml(widget.id)}:${escapeHtml(item.id)}"
-              title="Отметить"
+              title="${tr('Отметить', 'Toggle')}"
             >${item.done ? icons.check(10) : ''}</button>
             <span class="wg-todo-text" title="${escapeHtml(item.text)}">${escapeHtml(item.text)}</span>
             <button
               type="button"
               class="wg-mini-del"
               data-wg-todo-del="${escapeHtml(widget.id)}:${escapeHtml(item.id)}"
-              title="Удалить"
+              title="${tr('Удалить', 'Delete')}"
             >×</button>
           </div>
         `,
           )
           .join('')
-      : '<div class="wg-muted">Задач пока нет — добавьте ниже</div>';
+      : `<div class="wg-muted">${tr('Задач пока нет — добавьте ниже', 'No tasks yet — add one below')}</div>`;
 
   return `
     <div class="wg-card wg-todo">
@@ -161,7 +162,7 @@ export function renderTodoWidget(widget: TabWidgetInstance): string {
           <span class="wg-head-val">${doneCount}/${items.length}</span>
           ${
             doneCount > 0
-              ? `<button type="button" class="wg-link-btn" data-wg-todo-clear="${escapeHtml(widget.id)}" title="Удалить выполненные">Очистить</button>`
+              ? `<button type="button" class="wg-link-btn" data-wg-todo-clear="${escapeHtml(widget.id)}" title="${tr('Удалить выполненные', 'Clear completed')}">${tr('Очистить', 'Clear')}</button>`
               : ''
           }
         </div>
@@ -172,9 +173,9 @@ export function renderTodoWidget(widget: TabWidgetInstance): string {
           type="text"
           class="wg-input widget-focus-input"
           data-wg-todo-input="${escapeHtml(widget.id)}"
-          placeholder="Новая задача..."
+          placeholder="${tr('Новая задача...', 'New task...')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-todo-add="${escapeHtml(widget.id)}" title="Добавить">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-todo-add="${escapeHtml(widget.id)}" title="${tr('Добавить', 'Add')}">+</button>
       </div>
     </div>
   `;
@@ -182,7 +183,7 @@ export function renderTodoWidget(widget: TabWidgetInstance): string {
 
 // 17. Трекер привычек
 export function renderHabitTrackerWidget(widget: TabWidgetInstance): string {
-  const heading = (widget.title || '').trim() || 'Привычки дня';
+  const heading = (widget.title || '').trim() || tr('Привычки дня', 'Daily Habits');
   const habits = getHabitsFromWidget(widget);
   const today = getLocalTodayIso();
   const yesterday = getLocalYesterdayIso();
@@ -201,23 +202,23 @@ export function renderHabitTrackerWidget(widget: TabWidgetInstance): string {
                   type="button"
                   class="wg-habit-btn"
                   data-wg-habit-toggle="${escapeHtml(widget.id)}:${escapeHtml(h.id)}"
-                  title="${escapeHtml(h.name)} · серия: ${visibleStreak}"
+                  title="${escapeHtml(h.name)} · ${tr('серия', 'streak')}: ${visibleStreak}"
                 >
                   <span class="wg-habit-dot">${isDone ? icons.check(10) : ''}</span>
                   <span class="wg-habit-name">${escapeHtml(h.name)}</span>
-                  ${visibleStreak > 0 ? `<span class="wg-habit-streak">${visibleStreak}д</span>` : ''}
+                  ${visibleStreak > 0 ? `<span class="wg-habit-streak">${visibleStreak}${tr('д', 'd')}</span>` : ''}
                 </button>
                 <button
                   type="button"
                   class="wg-mini-del"
                   data-wg-habit-del="${escapeHtml(widget.id)}:${escapeHtml(h.id)}"
-                  title="Удалить привычку"
+                  title="${tr('Удалить привычку', 'Remove habit')}"
                 >×</button>
               </div>
             `;
           })
           .join('')
-      : '<div class="wg-muted">Добавьте привычку ниже</div>';
+      : `<div class="wg-muted">${tr('Добавьте привычку ниже', 'Add a habit below')}</div>`;
 
   return `
     <div class="wg-card wg-habits">
@@ -231,9 +232,9 @@ export function renderHabitTrackerWidget(widget: TabWidgetInstance): string {
           type="text"
           class="wg-input widget-focus-input"
           data-wg-habit-input="${escapeHtml(widget.id)}"
-          placeholder="Привычка..."
+          placeholder="${tr('Привычка...', 'Habit...')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-habit-add="${escapeHtml(widget.id)}" title="Добавить">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-habit-add="${escapeHtml(widget.id)}" title="${tr('Добавить', 'Add')}">+</button>
       </div>
     </div>
   `;
@@ -262,26 +263,29 @@ export function renderDateCountdownWidget(
       : todayMidnight;
   const diffDays = Math.round((targetMidnight - todayMidnight) / 86_400_000);
 
-  let bigValue = 'Сегодня!';
-  let subLabel = 'Наступил этот день';
+  let bigValue = tr('Сегодня!', 'Today!');
+  let subLabel = tr('Наступил этот день', 'Target date reached');
   if (diffDays > 0) {
-    bigValue = `${diffDays} дн.`;
+    bigValue = `${diffDays} ${tr('дн.', 'd')}`;
     const hoursLeft = Math.max(
       0,
       Math.floor((targetMidnight - Date.now()) / 3_600_000) % 24,
     );
-    subLabel = diffDays <= 7 && hoursLeft > 0 ? `ещё ${hoursLeft} ч · ${targetDateStr}` : targetDateStr;
+    subLabel =
+      diffDays <= 7 && hoursLeft > 0
+        ? `${tr('ещё', 'in')} ${hoursLeft} ${tr('ч', 'h')} · ${targetDateStr}`
+        : targetDateStr;
   } else if (diffDays < 0) {
-    bigValue = `+${Math.abs(diffDays)} дн.`;
-    subLabel = `прошло с ${targetDateStr}`;
+    bigValue = `+${Math.abs(diffDays)} ${tr('дн.', 'd')}`;
+    subLabel = `${tr('прошло с', 'since')} ${targetDateStr}`;
   }
 
   if (editing) {
     return `
       <div class="wg-card wg-countdown is-editing">
         <div class="wg-head">
-          <span class="wg-head-title">${icons.clock(13)} До даты</span>
-          <button type="button" class="wg-link-btn" data-wg-cd-cancel="${escapeHtml(widget.id)}">Отмена</button>
+          <span class="wg-head-title">${icons.clock(13)} ${tr('До даты', 'Countdown')}</span>
+          <button type="button" class="wg-link-btn" data-wg-cd-cancel="${escapeHtml(widget.id)}">${tr('Отмена', 'Cancel')}</button>
         </div>
         <div class="wg-cd-form">
           <input
@@ -289,7 +293,7 @@ export function renderDateCountdownWidget(
             class="wg-input widget-focus-input"
             data-wg-cd-label-input="${escapeHtml(widget.id)}"
             value="${escapeHtml(label)}"
-            placeholder="Название события"
+            placeholder="${tr('Название события', 'Event name')}"
           />
           <div class="wg-inline-add">
             <input
@@ -298,7 +302,7 @@ export function renderDateCountdownWidget(
               data-wg-cd-date-input="${escapeHtml(widget.id)}"
               value="${escapeHtml(targetDateStr)}"
             />
-            <button type="button" class="wg-btn-sm" data-wg-cd-save="${escapeHtml(widget.id)}">Ок</button>
+            <button type="button" class="wg-btn-sm" data-wg-cd-save="${escapeHtml(widget.id)}">${tr('Ок', 'OK')}</button>
           </div>
         </div>
       </div>
@@ -309,7 +313,7 @@ export function renderDateCountdownWidget(
     <div class="wg-card wg-countdown">
       <div class="wg-head">
         <span class="wg-head-title">${icons.clock(13)} ${escapeHtml(label)}</span>
-        <button type="button" class="wg-icon-btn" data-wg-cd-edit="${escapeHtml(widget.id)}" title="Изменить дату">${icons.pencil(11)}</button>
+        <button type="button" class="wg-icon-btn" data-wg-cd-edit="${escapeHtml(widget.id)}" title="${tr('Изменить дату', 'Edit date')}">${icons.pencil(11)}</button>
       </div>
       <div class="wg-cd-body">
         <div class="wg-cd-days">${escapeHtml(bigValue)}</div>
@@ -324,7 +328,7 @@ export function renderEyeBreakWidget(
   widget: TabWidgetInstance,
   state: EyeBreakRuntimeState,
 ): string {
-  const heading = (widget.title || '').trim() || 'Отдых глаз 20-20-20';
+  const heading = (widget.title || '').trim() || tr('Отдых глаз 20-20-20', 'Eye Break 20-20-20');
   const isRest = state.phase === 'rest';
   const presets = [15, 20, 30];
 
@@ -332,7 +336,7 @@ export function renderEyeBreakWidget(
     <div class="wg-card wg-eyebreak ${isRest ? 'is-rest' : ''}">
       <div class="wg-head">
         <span class="wg-head-title">${icons.timer(13)} ${escapeHtml(heading)}</span>
-        <span class="wg-eye-phase" data-wg-eye-phase="${escapeHtml(widget.id)}">${isRest ? 'Смотри вдаль 20с' : `${state.workMin} мин`}</span>
+        <span class="wg-eye-phase" data-wg-eye-phase="${escapeHtml(widget.id)}">${isRest ? tr('Смотри вдаль 20с', 'Look 20 ft away 20s') : `${state.workMin} ${tr('мин', 'min')}`}</span>
       </div>
       <div class="wg-eye-main">
         <span class="wg-eye-clock" data-wg-eye-clock="${escapeHtml(widget.id)}">${formatRecDuration(state.remainingSec)}</span>
@@ -341,12 +345,12 @@ export function renderEyeBreakWidget(
             type="button"
             class="wg-chip-btn ${state.running ? 'is-active' : ''}"
             data-wg-eye-toggle="${escapeHtml(widget.id)}"
-          >${state.running ? 'Пауза' : 'Старт'}</button>
+          >${state.running ? tr('Пауза', 'Pause') : tr('Старт', 'Start')}</button>
           <button
             type="button"
             class="wg-icon-btn"
             data-wg-eye-reset="${escapeHtml(widget.id)}"
-            title="Сброс"
+            title="${tr('Сброс', 'Reset')}"
           >${icons.refresh(11)}</button>
         </div>
       </div>
@@ -358,7 +362,7 @@ export function renderEyeBreakWidget(
             type="button"
             class="wg-mini-pill ${state.workMin === m ? 'is-active' : ''}"
             data-wg-eye-mins="${escapeHtml(widget.id)}:${m}"
-          >${m}м</button>
+          >${m}${tr('м', 'm')}</button>
         `,
           )
           .join('')}
@@ -369,7 +373,7 @@ export function renderEyeBreakWidget(
 
 // 20. Произвольные счётчики Tally
 export function renderTallyCounterWidget(widget: TabWidgetInstance): string {
-  const heading = (widget.title || '').trim() || 'Счётчики';
+  const heading = (widget.title || '').trim() || tr('Счётчики', 'Tally Counters');
   const counters = getTalliesFromWidget(widget);
 
   const rowsHtml = counters
@@ -381,10 +385,10 @@ export function renderTallyCounterWidget(widget: TabWidgetInstance): string {
           <button type="button" class="wg-tally-btn" data-wg-tally-step="${escapeHtml(widget.id)}:${escapeHtml(c.id)}:-1">−</button>
           <span class="wg-tally-val">${c.value}</span>
           <button type="button" class="wg-tally-btn" data-wg-tally-step="${escapeHtml(widget.id)}:${escapeHtml(c.id)}:1">+</button>
-          <button type="button" class="wg-mini-del" data-wg-tally-reset="${escapeHtml(widget.id)}:${escapeHtml(c.id)}" title="Сброс">↺</button>
+          <button type="button" class="wg-mini-del" data-wg-tally-reset="${escapeHtml(widget.id)}:${escapeHtml(c.id)}" title="${tr('Сброс', 'Reset')}">↺</button>
           ${
             counters.length > 1
-              ? `<button type="button" class="wg-mini-del" data-wg-tally-del="${escapeHtml(widget.id)}:${escapeHtml(c.id)}" title="Удалить">×</button>`
+              ? `<button type="button" class="wg-mini-del" data-wg-tally-del="${escapeHtml(widget.id)}:${escapeHtml(c.id)}" title="${tr('Удалить', 'Delete')}">×</button>`
               : ''
           }
         </div>
@@ -404,9 +408,9 @@ export function renderTallyCounterWidget(widget: TabWidgetInstance): string {
           type="text"
           class="wg-input widget-focus-input"
           data-wg-tally-input="${escapeHtml(widget.id)}"
-          placeholder="Новый счётчик..."
+          placeholder="${tr('Новый счётчик...', 'New counter...')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-tally-add="${escapeHtml(widget.id)}" title="Добавить">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-tally-add="${escapeHtml(widget.id)}" title="${tr('Добавить', 'Add')}">+</button>
       </div>
     </div>
   `;
@@ -417,15 +421,15 @@ export function renderRandomPickerWidget(
   widget: TabWidgetInstance,
   runtime?: RandomPickerRuntimeState,
 ): string {
-  const heading = (widget.title || '').trim() || 'Случайный выбор';
+  const heading = (widget.title || '').trim() || tr('Случайный выбор', 'Random Picker');
   const optionsText =
     typeof widget.settings?.options === 'string' && widget.settings.options.trim()
       ? widget.settings.options
-      : 'Пицца, Суши, Бургер, Салат';
+      : tr('Пицца, Суши, Бургер, Салат', 'Pizza, Sushi, Burger, Salad');
 
   const resultHtml = runtime
     ? `<div class="wg-rand-res"><span class="wg-rand-kind">${escapeHtml(runtime.kindLabel)}:</span> <strong>${escapeHtml(runtime.result)}</strong></div>`
-    : '<div class="wg-rand-res is-idle">Нажмите кнопку или «Список»</div>';
+    : `<div class="wg-rand-res is-idle">${tr('Нажмите кнопку или «Список»', 'Click a button or “Pick”')}</div>`;
 
   return `
     <div class="wg-card wg-random">
@@ -433,10 +437,10 @@ export function renderRandomPickerWidget(
         <span class="wg-head-title">${icons.sparkles(13)} ${escapeHtml(heading)}</span>
       </div>
       <div class="wg-rand-btns">
-        <button type="button" class="wg-chip-btn" data-wg-rand-coin="${escapeHtml(widget.id)}">Монетка</button>
+        <button type="button" class="wg-chip-btn" data-wg-rand-coin="${escapeHtml(widget.id)}">${tr('Монетка', 'Coin')}</button>
         <button type="button" class="wg-chip-btn" data-wg-rand-dice="${escapeHtml(widget.id)}:6">d6</button>
         <button type="button" class="wg-chip-btn" data-wg-rand-dice="${escapeHtml(widget.id)}:20">d20</button>
-        <button type="button" class="wg-chip-btn is-accent" data-wg-rand-list="${escapeHtml(widget.id)}">Список</button>
+        <button type="button" class="wg-chip-btn is-accent" data-wg-rand-list="${escapeHtml(widget.id)}">${tr('Список', 'Pick')}</button>
       </div>
       <div data-wg-rand-slot="${escapeHtml(widget.id)}">${resultHtml}</div>
       <input
@@ -444,7 +448,7 @@ export function renderRandomPickerWidget(
         class="wg-input widget-focus-input wg-rand-options"
         data-wg-rand-options="${escapeHtml(widget.id)}"
         value="${escapeHtml(optionsText)}"
-        placeholder="Варианты через запятую..."
+        placeholder="${tr('Варианты через запятую...', 'Comma-separated options...')}"
       />
     </div>
   `;

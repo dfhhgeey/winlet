@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   LyricLine,
   LyricsPayload,
@@ -71,7 +72,7 @@ export function renderCompactPlayer(
     : `<div class="compact-cover compact-cover-fallback">${icons.music(15)}</div>`;
 
   const artistText = media.artist.trim();
-  const title = escapeHtml(media.title || 'Без названия');
+  const title = escapeHtml(media.title || tr('Без названия', 'Untitled'));
   const artistHtml = artistText
     ? `<div class="compact-artist">${escapeHtml(artistText)}</div>`
     : '';
@@ -104,7 +105,7 @@ export function renderHomePlayer(
 
   const volumeHtml = `
     <div class="volume-control">
-      <button type="button" class="player-icon-btn player-icon-btn-sm" id="btn-volume-mute" title="Звук (вкл/выкл)">
+      <button type="button" class="player-icon-btn player-icon-btn-sm" id="btn-volume-mute" title="${tr('Звук (вкл/выкл)', 'Mute / unmute')}">
         ${volIcon}
       </button>
       <input
@@ -114,7 +115,7 @@ export function renderHomePlayer(
         min="0"
         max="100"
         value="${volume.muted ? 0 : volume.level}"
-        aria-label="Громкость"
+        aria-label="${tr('Громкость', 'Volume')}"
       />
       <span class="volume-pct" id="volume-pct">${volume.muted ? 0 : volume.level}%</span>
     </div>
@@ -126,8 +127,8 @@ export function renderHomePlayer(
         <div class="player-empty-top">
           <div class="player-cover player-cover-fallback">${icons.music(22)}</div>
           <div>
-            <div class="player-empty-title">Музыка не играет</div>
-            <div class="player-empty-sub">Запустите плеер или видео в браузере</div>
+            <div class="player-empty-title">${tr('Музыка не играет', 'Nothing playing')}</div>
+            <div class="player-empty-sub">${tr('Запустите плеер или видео в браузере', 'Start music or video playback')}</div>
           </div>
         </div>
         <div class="player-empty-bottom">
@@ -171,7 +172,7 @@ export function renderHomePlayer(
         <div class="player-top-row">
           ${cover}
           <div class="player-info">
-            <div class="player-source">${escapeHtml(media.source_app || 'Медиа')}</div>
+            <div class="player-source">${escapeHtml(media.source_app || tr('Медиа', 'Media'))}</div>
             <div class="player-title" title="${escapeHtml(media.title)}">${escapeHtml(media.title)}</div>
             ${artistHtml}
           </div>
@@ -194,13 +195,13 @@ export function renderHomePlayer(
 
         <div class="player-controls-row">
           <div class="player-transport">
-            <button type="button" class="player-icon-btn" id="btn-media-prev" title="Предыдущий трек" ${media.can_prev ? '' : 'disabled'}>
+            <button type="button" class="player-icon-btn" id="btn-media-prev" title="${tr('Предыдущий трек', 'Previous track')}" ${media.can_prev ? '' : 'disabled'}>
               ${icons.skipBack(15)}
             </button>
-            <button type="button" class="player-play-btn" id="btn-media-play" title="${media.is_playing ? 'Пауза' : 'Воспроизвести'}">
+            <button type="button" class="player-play-btn" id="btn-media-play" title="${media.is_playing ? tr('Пауза', 'Pause') : tr('Воспроизвести', 'Play')}">
               ${media.is_playing ? icons.pause(16) : icons.play(16)}
             </button>
-            <button type="button" class="player-icon-btn" id="btn-media-next" title="Следующий трек" ${media.can_next ? '' : 'disabled'}>
+            <button type="button" class="player-icon-btn" id="btn-media-next" title="${tr('Следующий трек', 'Next track')}" ${media.can_next ? '' : 'disabled'}>
               ${icons.skipForward(15)}
             </button>
           </div>

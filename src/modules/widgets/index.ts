@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   AppShortcut,
   AudioSessionInfo,
@@ -70,197 +71,201 @@ export interface WidgetCatalogEntry {
   defaultSpan: 'half' | 'full';
 }
 
-export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
-  {
-    kind: 'player_full',
-    label: 'Большой плеер',
-    desc: 'Обложка, прогресс, текст песни и ползунок громкости.',
-    category: 'media',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'player_mini',
-    label: 'Мини-плеер',
-    desc: 'Компактная полоса управления текущим треком.',
-    category: 'media',
-    defaultSpan: 'full',
-  },
-  {
-    kind: 'action_tiles',
-    label: 'Плитки действий',
-    desc: 'Скриншоты, QR, OCR, пипетка, запись, голос и терминал (можно выбрать нужные).',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'shortcuts_dock',
-    label: 'Док ярлыков',
-    desc: 'Общая полоса программ или своя тематическая подборка (.exe / .lnk).',
-    category: 'tools',
-    defaultSpan: 'full',
-  },
-  {
-    kind: 'weather_mini',
-    label: 'Мини-погода',
-    desc: 'Температура, ощущается как, состояние и прогноз на ближайшие 4 часа.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'volume_mixer',
-    label: 'Быстрый микшер звука',
-    desc: 'Общая громкость и топ-3 активные программы с отдельным уровнем.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'pc_monitor',
-    label: 'Монитор ПК и диски',
-    desc: 'Нагрузка CPU, RAM, сеть, питание и свободное место на локальных дисках.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'pinned_note',
-    label: 'Закреплённая заметка',
-    desc: 'Выбранная заметка прямо на вкладке с чекбоксами и быстрой допиской.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'quick_timers',
-    label: 'Быстрые таймеры',
-    desc: 'Пресеты 1 / 5 / 10 / 25 минут и живой список активных таймеров.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'todo_list',
-    label: 'Список дел (To-Do)',
-    desc: 'Чеклист задач на вкладке: добавление по Enter, отметка и очистка.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'habit_tracker',
-    label: 'Трекер привычек',
-    desc: 'Ежедневные отметки (вода, зарядка и др.) с подсчётом серии дней.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'date_countdown',
-    label: 'Обратный отсчёт до даты',
-    desc: 'Сколько дней и часов осталось до отпуска, релиза или важной даты.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'eye_break',
-    label: 'Перерыв для глаз 20-20-20',
-    desc: 'Таймер работы 20 мин и 20-секундного отдыха для зрения с уведомлением.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'tally_counter',
-    label: 'Счётчики (+1 / −1)',
-    desc: 'Произвольные счётчики подходов, стаканов и задач со сбросом.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'random_picker',
-    label: 'Рулетка / Случайный выбор',
-    desc: 'Монетка (Орёл/Решка), кубик d6/d20 и случайный выбор из вашего списка.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'top_processes',
-    label: 'Топ-5 процессов',
-    desc: 'Самые тяжёлые программы по CPU или RAM с быстрым завершением.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'power_timer',
-    label: 'Таймер сна / выключения ПК',
-    desc: 'Отложенный сон, выключение или перезагрузка через N минут.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'cleanup_tool',
-    label: 'Корзина и Temp',
-    desc: 'Размер Корзины и временных файлов Windows с очисткой в один клик.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'audio_outputs',
-    label: 'Переключатель аудиовыхода',
-    desc: 'Быстрый выбор между наушниками, колонками и монитором.',
-    category: 'media',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'gpu_status',
-    label: 'Статус GPU',
-    desc: 'Модель видеокарты, загрузка %, температура и видеопамять VRAM.',
-    category: 'system',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'local_ports',
-    label: 'Локальные порты',
-    desc: 'Открытые локальные TCP-порты и dev-серверы (открытие и остановка).',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'currency_rates',
-    label: 'Курсы валют и крипты',
-    desc: 'USD, EUR, CNY и котировки BTC, ETH, TON (можно включить в пилюле).',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'pass_uuid_gen',
-    label: 'Генератор паролей и UUID',
-    desc: 'Безопасная генерация паролей, UUID v4 и HEX-ключей в один клик.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'shell_macros',
-    label: 'Shell-макросы в 1 клик',
-    desc: 'Запуск сохранённых PowerShell и CMD команд без лишних окон.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'ambient_noise',
-    label: 'Эмбиент-шум',
-    desc: 'Дождь, белый шум, ветер и космос на Web Audio API (0% CPU в паузе).',
-    category: 'media',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'web_bookmarks',
-    label: 'Быстрые закладки',
-    desc: 'Закреплённые веб-ссылки для открытия в браузере в один клик.',
-    category: 'tools',
-    defaultSpan: 'half',
-  },
-  {
-    kind: 'steam_hub',
-    label: 'Мини-хаб Steam',
-    desc: 'Недавние установленные игры Steam и запуск в один клик.',
-    category: 'media',
-    defaultSpan: 'half',
-  },
-];
+export function getWidgetCatalog(): WidgetCatalogEntry[] {
+  return [
+    {
+      kind: 'player_full',
+      label: tr('Большой плеер', 'Full Media Player'),
+      desc: tr('Обложка, прогресс, текст песни и ползунок громкости.', 'Cover art, progress, synced lyrics, and volume slider.'),
+      category: 'media',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'player_mini',
+      label: tr('Мини-плеер', 'Mini Player'),
+      desc: tr('Компактная полоса управления текущим треком.', 'Compact bar to control the current track.'),
+      category: 'media',
+      defaultSpan: 'full',
+    },
+    {
+      kind: 'action_tiles',
+      label: tr('Плитки действий', 'Action Tiles'),
+      desc: tr('Скриншоты, QR, OCR, пипетка, запись, голос и терминал (можно выбрать нужные).', 'Screenshots, QR, OCR, color picker, recording, voice, and terminal.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'shortcuts_dock',
+      label: tr('Док ярлыков', 'Shortcuts Dock'),
+      desc: tr('Общая полоса программ или своя тематическая подборка (.exe / .lnk).', 'Shared app dock or a custom folder of shortcuts (.exe / .lnk).'),
+      category: 'tools',
+      defaultSpan: 'full',
+    },
+    {
+      kind: 'weather_mini',
+      label: tr('Мини-погода', 'Mini Weather'),
+      desc: tr('Температура, ощущается как, состояние и прогноз на ближайшие 4 часа.', 'Temperature, feels-like, condition, and next 4-hour forecast.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'volume_mixer',
+      label: tr('Быстрый микшер звука', 'Quick Volume Mixer'),
+      desc: tr('Общая громкость и топ-3 активные программы с отдельным уровнем.', 'Master volume and top 3 active apps with individual sliders.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'pc_monitor',
+      label: tr('Монитор ПК и диски', 'PC & Disks Monitor'),
+      desc: tr('Нагрузка CPU, RAM, сеть, питание и свободное место на локальных дисках.', 'CPU, RAM, network, power, and free space on local drives.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'pinned_note',
+      label: tr('Закреплённая заметка', 'Pinned Note'),
+      desc: tr('Выбранная заметка прямо на вкладке с чекбоксами и быстрой допиской.', 'Selected note right on the tab with quick line append.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'quick_timers',
+      label: tr('Быстрые таймеры', 'Quick Timers'),
+      desc: tr('Пресеты 1 / 5 / 10 / 25 минут и живой список активных таймеров.', '1 / 5 / 10 / 25 min presets and live list of active timers.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'todo_list',
+      label: tr('Список дел (To-Do)', 'To-Do Checklist'),
+      desc: tr('Чеклист задач на вкладке: добавление по Enter, отметка и очистка.', 'Checklist widget: add with Enter, check off, and clear.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'habit_tracker',
+      label: tr('Трекер привычек', 'Habit Tracker'),
+      desc: tr('Ежедневные отметки (вода, зарядка и др.) с подсчётом серии дней.', 'Daily habit check-ins with day streak counter.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'date_countdown',
+      label: tr('Обратный отсчёт до даты', 'Date Countdown'),
+      desc: tr('Сколько дней и часов осталось до отпуска, релиза или важной даты.', 'Days and hours left until an event, launch, or holiday.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'eye_break',
+      label: tr('Перерыв для глаз 20-20-20', 'Eye Break 20-20-20'),
+      desc: tr('Таймер работы 20 мин и 20-секундного отдыха для зрения с уведомлением.', '20 min work / 20s eye rest timer with chime & notification.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'tally_counter',
+      label: tr('Счётчики (+1 / −1)', 'Tally Counters (+1 / −1)'),
+      desc: tr('Произвольные счётчики подходов, стаканов и задач со сбросом.', 'Custom +/- counters for reps, cups, or tasks with reset.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'random_picker',
+      label: tr('Рулетка / Случайный выбор', 'Random Picker / Dice'),
+      desc: tr('Монетка (Орёл/Решка), кубик d6/d20 и случайный выбор из вашего списка.', 'Coin flip, d6/d20 dice, and random pick from your list.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'top_processes',
+      label: tr('Топ-5 процессов', 'Top 5 Processes'),
+      desc: tr('Самые тяжёлые программы по CPU или RAM с быстрым завершением.', 'Heaviest apps by CPU or RAM with quick process termination.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'power_timer',
+      label: tr('Таймер сна / выключения ПК', 'PC Sleep / Shutdown Timer'),
+      desc: tr('Отложенный сон, выключение или перезагрузка через N минут.', 'Scheduled sleep, shutdown, or restart countdown.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'cleanup_tool',
+      label: tr('Корзина и Temp', 'Recycle Bin & Temp'),
+      desc: tr('Размер Корзины и временных файлов Windows с очисткой в один клик.', 'Recycle Bin & Windows Temp size with one-click cleanup.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'audio_outputs',
+      label: tr('Переключатель аудиовыхода', 'Audio Output Switcher'),
+      desc: tr('Быстрый выбор между наушниками, колонками и монитором.', 'Quickly switch between headphones, speakers, and display audio.'),
+      category: 'media',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'gpu_status',
+      label: tr('Статус GPU', 'GPU Status'),
+      desc: tr('Модель видеокарты, загрузка %, температура и видеопамять VRAM.', 'GPU model, utilization %, temperature, and VRAM usage.'),
+      category: 'system',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'local_ports',
+      label: tr('Локальные порты', 'Local Ports'),
+      desc: tr('Открытые локальные TCP-порты и dev-серверы (открытие и остановка).', 'Listening TCP ports and dev servers (open or stop).'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'currency_rates',
+      label: tr('Курсы валют и крипты', 'Currencies & Crypto'),
+      desc: tr('USD, EUR, CNY и котировки BTC, ETH, TON (можно включить в пилюле).', 'Fiat rates & BTC, ETH, TON prices (optional pill ticker).'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'pass_uuid_gen',
+      label: tr('Генератор паролей и UUID', 'Password & UUID Gen'),
+      desc: tr('Безопасная генерация паролей, UUID v4 и HEX-ключей в один клик.', 'Secure password, UUID v4, and HEX key generator in one click.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'shell_macros',
+      label: tr('Shell-макросы в 1 клик', '1-Click Shell Macros'),
+      desc: tr('Запуск сохранённых PowerShell и CMD команд без лишних окон.', 'Run saved PowerShell and CMD commands without extra windows.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'ambient_noise',
+      label: tr('Эмбиент-шум', 'Ambient Sounds'),
+      desc: tr('Дождь, белый шум, ветер и космос на Web Audio API (0% CPU в паузе).', 'Rain, white noise, wind, and space synth via Web Audio (0% idle CPU).'),
+      category: 'media',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'web_bookmarks',
+      label: tr('Быстрые закладки', 'Quick Bookmarks'),
+      desc: tr('Закреплённые веб-ссылки для открытия в браузере в один клик.', 'Pinned web links to open in your browser in one click.'),
+      category: 'tools',
+      defaultSpan: 'half',
+    },
+    {
+      kind: 'steam_hub',
+      label: tr('Мини-хаб Steam', 'Steam Mini Hub'),
+      desc: tr('Недавние установленные игры Steam и запуск в один клик.', 'Installed Steam games and quick launch in one click.'),
+      category: 'media',
+      defaultSpan: 'half',
+    },
+  ];
+}
+
+export const WIDGET_CATALOG: WidgetCatalogEntry[] = getWidgetCatalog();
 
 export interface WidgetsRenderContext {
   tabId: string;
@@ -318,12 +323,12 @@ function renderMiniPlayerWidget(
         <div class="wg-mini-player-left">
           <span class="wg-mini-cover-fallback">${icons.music(15)}</span>
           <div class="wg-mini-meta">
-            <div class="wg-mini-title">Сейчас ничего не играет</div>
-            <div class="wg-mini-sub">Запустите музыку или видео</div>
+            <div class="wg-mini-title">${tr('Сейчас ничего не играет', 'Nothing playing')}</div>
+            <div class="wg-mini-sub">${tr('Запустите музыку или видео', 'Start music or video playback')}</div>
           </div>
         </div>
         <div class="wg-mini-vol">
-          <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" title="Звук">${volIcon}</button>
+          <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" title="${tr('Звук', 'Sound')}">${volIcon}</button>
           <span class="wg-mini-vol-pct">${volume.muted ? 0 : volume.level}%</span>
         </div>
       </div>
@@ -342,16 +347,16 @@ function renderMiniPlayerWidget(
       <div class="wg-mini-player-left">
         ${cover}
         <div class="wg-mini-meta">
-          <div class="wg-mini-title" title="${escapeHtml(media.title)}">${escapeHtml(media.title || 'Без названия')}</div>
+          <div class="wg-mini-title" title="${escapeHtml(media.title)}">${escapeHtml(media.title || tr('Без названия', 'Untitled'))}</div>
           ${media.artist.trim() ? `<div class="wg-mini-sub" title="${escapeHtml(media.artist)}">${escapeHtml(media.artist)}</div>` : ''}
         </div>
       </div>
       <div class="wg-mini-controls">
         ${renderEqualizerHtml(media.is_playing, palette.primary)}
-        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="prev" title="Предыдущий" ${media.can_prev ? '' : 'disabled'}>${icons.skipBack(13)}</button>
-        <button type="button" class="player-play-btn wg-mini-play" data-wg-media="play" title="${media.is_playing ? 'Пауза' : 'Играть'}">${media.is_playing ? icons.pause(13) : icons.play(13)}</button>
-        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="next" title="Следующий" ${media.can_next ? '' : 'disabled'}>${icons.skipForward(13)}</button>
-        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" title="Громкость ${volume.muted ? 0 : volume.level}%">${volIcon}</button>
+        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="prev" title="${tr('Предыдущий', 'Previous')}" ${media.can_prev ? '' : 'disabled'}>${icons.skipBack(13)}</button>
+        <button type="button" class="player-play-btn wg-mini-play" data-wg-media="play" title="${media.is_playing ? tr('Пауза', 'Pause') : tr('Играть', 'Play')}">${media.is_playing ? icons.pause(13) : icons.play(13)}</button>
+        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="next" title="${tr('Следующий', 'Next')}" ${media.can_next ? '' : 'disabled'}>${icons.skipForward(13)}</button>
+        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" title="${tr('Громкость', 'Volume')} ${volume.muted ? 0 : volume.level}%">${volIcon}</button>
       </div>
       <div class="wg-mini-progress-track">
         <div class="wg-mini-progress-fill" data-wg-progress-fill="1" style="width:${pct.toFixed(1)}%"></div>
@@ -365,22 +370,22 @@ function renderWeatherMiniWidget(
   weather: WeatherPayload | null,
   canOpenWeatherTab: boolean,
 ): string {
-  const heading = getWidgetTitle(widget, 'Погода');
+  const heading = getWidgetTitle(widget, tr('Погода', 'Weather'));
   if (!weather) {
     return `
       <div class="wg-card wg-weather">
         <div class="wg-head">
           <span class="wg-head-title">${icons.weather(13)} ${escapeHtml(heading)}</span>
-          <button type="button" class="wg-icon-btn" data-wg-weather-refresh="1" title="Обновить">${icons.refresh(12)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-weather-refresh="1" title="${tr('Обновить', 'Refresh')}">${icons.refresh(12)}</button>
         </div>
-        <div class="wg-muted">Загрузка прогноза Open-Meteo...</div>
+        <div class="wg-muted">${tr('Загрузка прогноза Open-Meteo...', 'Loading Open-Meteo forecast...')}</div>
       </div>
     `;
   }
 
   const nextHours = weather.hourly.slice(0, 4);
   const openBtn = canOpenWeatherTab
-    ? `<button type="button" class="wg-link-btn" data-wg-goto-tab="weather" title="Открыть вкладку Погода">Подробнее</button>`
+    ? `<button type="button" class="wg-link-btn" data-wg-goto-tab="weather" title="${tr('Открыть вкладку Погода', 'Open Weather tab')}">${tr('Подробнее', 'Details')}</button>`
     : '';
 
   return `
@@ -389,7 +394,7 @@ function renderWeatherMiniWidget(
         <span class="wg-head-title">${icons.mapPin(12)} ${escapeHtml(weather.city || heading)}</span>
         <div class="wg-head-actions">
           ${openBtn}
-          <button type="button" class="wg-icon-btn" data-wg-weather-refresh="1" title="Обновить">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-weather-refresh="1" title="${tr('Обновить', 'Refresh')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-weather-now">
@@ -399,7 +404,7 @@ function renderWeatherMiniWidget(
         </div>
         <div class="wg-weather-info">
           <div class="wg-weather-cond">${escapeHtml(weather.condition)}</div>
-          <div class="wg-weather-feels">Ощущается ${Math.round(weather.feels_like_c)}° · ${icons.wind(11)} ${Math.round(weather.wind_speed_ms)} м/с</div>
+          <div class="wg-weather-feels">${tr('Ощущается', 'Feels like')} ${Math.round(weather.feels_like_c)}° · ${icons.wind(11)} ${Math.round(weather.wind_speed_ms)} ${tr('м/с', 'm/s')}</div>
         </div>
       </div>
       ${
@@ -426,7 +431,7 @@ function renderWeatherMiniWidget(
 function renderMixerSessionsHtml(sessions: AudioSessionInfo[]): string {
   const list = sessions.slice(0, 3);
   if (list.length === 0) {
-    return '<div class="wg-muted">Нет активных аудиопрограмм</div>';
+    return `<div class="wg-muted">${tr('Нет активных аудиопрограмм', 'No active audio apps')}</div>`;
   }
   return list
     .map((s) => {
@@ -461,7 +466,7 @@ function renderVolumeMixerWidget(
   volume: VolumePayload,
   snapshot: ControlSnapshot | null,
 ): string {
-  const heading = getWidgetTitle(widget, 'Микшер звука');
+  const heading = getWidgetTitle(widget, tr('Микшер звука', 'Volume Mixer'));
   const sessions = snapshot?.sessions || [];
   const masterVal = volume.muted ? 0 : volume.level;
   const volIcon =
@@ -478,8 +483,8 @@ function renderVolumeMixerWidget(
         <span class="wg-head-val" data-wg-master-pct="1">${masterVal}%</span>
       </div>
       <div class="wg-mixer-row is-master ${volume.muted ? 'is-muted' : ''}" id="ctrl-master-row">
-        <button type="button" class="wg-mixer-mute ${volume.muted ? 'is-muted' : ''}" id="btn-ctrl-master-mute" title="Общий звук">${volIcon}</button>
-        <span class="wg-mixer-name">Система</span>
+        <button type="button" class="wg-mixer-mute ${volume.muted ? 'is-muted' : ''}" id="btn-ctrl-master-mute" title="${tr('Общий звук', 'Master volume')}">${volIcon}</button>
+        <span class="wg-mixer-name">${tr('Система', 'System')}</span>
         <input
           type="range"
           id="ctrl-master-slider"
@@ -498,8 +503,9 @@ function renderVolumeMixerWidget(
 
 function renderPcDisksHtml(disks: DiskInfo[]): string {
   if (disks.length === 0) {
-    return '<div class="wg-muted">Чтение дисков...</div>';
+    return `<div class="wg-muted">${tr('Чтение дисков...', 'Reading drives...')}</div>`;
   }
+  const gbUnit = tr('ГБ', 'GB');
   return `
     <div class="wg-disks-list">
       ${disks
@@ -510,11 +516,11 @@ function renderPcDisksHtml(disks: DiskInfo[]): string {
           type="button"
           class="wg-disk-row"
           data-wg-open-path="${escapeHtml(d.path)}"
-          title="Открыть ${escapeHtml(d.path)} (${d.free_gb} ГБ свободно из ${d.total_gb} ГБ)"
+          title="${tr('Открыть', 'Open')} ${escapeHtml(d.path)} (${d.free_gb} ${gbUnit} ${tr('свободно из', 'free of')} ${d.total_gb} ${gbUnit})"
         >
           <span class="wg-disk-name">${escapeHtml(d.letter)}${d.label ? ` · ${escapeHtml(d.label)}` : ''}</span>
           <span class="wg-disk-bar"><span class="wg-disk-fill ${d.used_percent >= 90 ? 'is-high' : d.used_percent >= 75 ? 'is-mid' : ''}" style="width:${d.used_percent}%"></span></span>
-          <span class="wg-disk-free">${d.free_gb} ГБ</span>
+          <span class="wg-disk-free">${d.free_gb} ${gbUnit}</span>
         </button>
       `,
         )
@@ -529,7 +535,7 @@ function renderPcMonitorWidget(
   snapshot: ControlSnapshot | null,
   disks: DiskInfo[],
 ): string {
-  const heading = getWidgetTitle(widget, 'Монитор ПК и диски');
+  const heading = getWidgetTitle(widget, tr('Монитор ПК и диски', 'PC & Disks Monitor'));
   const cpu = snapshot?.load.cpu_percent ?? stats.cpu_percent ?? 0;
   const ram = snapshot?.load.ram_percent ?? stats.ram_percent ?? 0;
   const ramUsed = snapshot?.load.ram_used_gb ?? stats.ram_used_gb ?? 0;
@@ -537,12 +543,13 @@ function renderPcMonitorWidget(
   const down = snapshot?.load.net_down_bps ?? stats.network?.down_bps ?? 0;
   const up = snapshot?.load.net_up_bps ?? stats.network?.up_bps ?? 0;
   const bat = snapshot?.load.battery ?? stats.battery;
+  const gShort = tr('Г', 'G');
 
   return `
     <div class="wg-card wg-pc">
       <div class="wg-head">
         <span class="wg-head-title">${icons.activity(13)} ${escapeHtml(heading)}</span>
-        <span class="wg-pc-net" data-wg-pc-net="1" title="Скорость сети">↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}</span>
+        <span class="wg-pc-net" data-wg-pc-net="1" title="${tr('Скорость сети', 'Network speed')}">↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}</span>
       </div>
       <div class="wg-pc-metrics">
         <div class="wg-pc-stat">
@@ -550,13 +557,13 @@ function renderPcMonitorWidget(
           <div class="wg-bar"><span class="wg-bar-fill ${cpu >= 85 ? 'is-high' : cpu >= 60 ? 'is-mid' : ''}" data-wg-pc-cpu-bar="1" style="width:${cpu}%"></span></div>
         </div>
         <div class="wg-pc-stat">
-          <div class="wg-pc-stat-row"><span data-wg-pc-ram-lbl="1">RAM · ${ramUsed}/${ramTotal}Г</span><strong data-wg-pc-ram-val="1">${ram}%</strong></div>
+          <div class="wg-pc-stat-row"><span data-wg-pc-ram-lbl="1">RAM · ${ramUsed}/${ramTotal}${gShort}</span><strong data-wg-pc-ram-val="1">${ram}%</strong></div>
           <div class="wg-bar"><span class="wg-bar-fill ${ram >= 85 ? 'is-high' : ram >= 65 ? 'is-mid' : ''}" data-wg-pc-ram-bar="1" style="width:${ram}%"></span></div>
         </div>
       </div>
       ${
         bat?.present
-          ? `<div class="wg-pc-bat" data-wg-pc-bat="1">${bat.charging ? icons.batteryCharging(12) : icons.battery(12)} Питание: ${bat.percent}%${bat.charging ? ' (зарядка)' : ''}</div>`
+          ? `<div class="wg-pc-bat" data-wg-pc-bat="1">${bat.charging ? icons.batteryCharging(12) : icons.battery(12)} ${tr('Питание', 'Power')}: ${bat.percent}%${bat.charging ? tr(' (зарядка)', ' (charging)') : ''}</div>`
           : ''
       }
       <div data-wg-pc-disks="1">${renderPcDisksHtml(disks)}</div>
@@ -580,24 +587,24 @@ function renderPinnedNoteWidget(
     return `
       <div class="wg-card wg-note">
         <div class="wg-head">
-          <span class="wg-head-title">${icons.notes(13)} ${escapeHtml(getWidgetTitle(widget, 'Заметка'))}</span>
-          ${canOpenNotesTab ? '<button type="button" class="wg-link-btn" data-wg-goto-tab="notes">Открыть</button>' : ''}
+          <span class="wg-head-title">${icons.notes(13)} ${escapeHtml(getWidgetTitle(widget, tr('Заметка', 'Note')))}</span>
+          ${canOpenNotesTab ? `<button type="button" class="wg-link-btn" data-wg-goto-tab="notes">${tr('Открыть', 'Open')}</button>` : ''}
         </div>
-        <div class="wg-muted">Нет сохранённых заметок.</div>
+        <div class="wg-muted">${tr('Нет сохранённых заметок.', 'No saved notes.')}</div>
       </div>
     `;
   }
 
-  const title = getWidgetTitle(widget, note.title || 'Без названия');
+  const title = getWidgetTitle(widget, note.title || tr('Без названия', 'Untitled'));
   const plainText = (note.plain_preview || '')
     .trim()
-    .slice(0, 260) || 'Пустая заметка';
+    .slice(0, 260) || tr('Пустая заметка', 'Empty note');
 
   return `
     <div class="wg-card wg-note" data-wg-note-id="${escapeHtml(note.id)}">
       <div class="wg-head">
         <span class="wg-head-title">${icons.notes(13)} ${escapeHtml(title)}</span>
-        ${canOpenNotesTab ? `<button type="button" class="wg-link-btn" data-wg-open-note="${escapeHtml(note.id)}">Редактор</button>` : ''}
+        ${canOpenNotesTab ? `<button type="button" class="wg-link-btn" data-wg-open-note="${escapeHtml(note.id)}">${tr('Редактор', 'Edit')}</button>` : ''}
       </div>
       <div class="wg-note-body">${escapeHtml(plainText)}</div>
       <div class="wg-note-append">
@@ -605,9 +612,9 @@ function renderPinnedNoteWidget(
           type="text"
           class="wg-input widget-focus-input"
           data-wg-note-append-input="${escapeHtml(note.id)}"
-          placeholder="Дописать строку и Enter..."
+          placeholder="${tr('Дописать строку и Enter...', 'Append line & press Enter...')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-note-append-btn="${escapeHtml(note.id)}" title="Добавить строку">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-note-append-btn="${escapeHtml(note.id)}" title="${tr('Добавить строку', 'Add line')}">+</button>
       </div>
     </div>
   `;
@@ -615,7 +622,7 @@ function renderPinnedNoteWidget(
 
 function renderQuickTimersListHtml(timers: TimerEntry[]): string {
   if (timers.length === 0) {
-    return '<div class="wg-muted">Активных таймеров нет</div>';
+    return `<div class="wg-muted">${tr('Активных таймеров нет', 'No active timers')}</div>`;
   }
   return `
     <div class="wg-timers-list">
@@ -626,7 +633,7 @@ function renderQuickTimersListHtml(timers: TimerEntry[]): string {
         <div class="wg-timer-row">
           <span class="wg-timer-label">${escapeHtml(t.label)}</span>
           <span class="wg-timer-clock">${formatRecDuration(t.remaining_sec)}</span>
-          <button type="button" class="wg-icon-btn" data-note-cancel-timer="${escapeHtml(t.id)}" title="Отменить">${icons.close(11)}</button>
+          <button type="button" class="wg-icon-btn" data-note-cancel-timer="${escapeHtml(t.id)}" title="${tr('Отменить', 'Cancel')}">${icons.close(11)}</button>
         </div>
       `,
         )
@@ -636,7 +643,7 @@ function renderQuickTimersListHtml(timers: TimerEntry[]): string {
 }
 
 function renderQuickTimersWidget(widget: TabWidgetInstance, timers: TimerEntry[]): string {
-  const heading = getWidgetTitle(widget, 'Быстрые таймеры');
+  const heading = getWidgetTitle(widget, tr('Быстрые таймеры', 'Quick Timers'));
   const presets = [1, 5, 10, 25];
 
   return `
@@ -648,7 +655,7 @@ function renderQuickTimersWidget(widget: TabWidgetInstance, timers: TimerEntry[]
         ${presets
           .map(
             (m) => `
-          <button type="button" class="wg-chip-btn" data-wg-timer-min="${m}">${m} мин</button>
+          <button type="button" class="wg-chip-btn" data-wg-timer-min="${m}">${m} ${tr('мин', 'min')}</button>
         `,
           )
           .join('')}
@@ -661,7 +668,7 @@ function renderQuickTimersWidget(widget: TabWidgetInstance, timers: TimerEntry[]
             class="wg-num-input widget-focus-input"
             data-wg-timer-input="${escapeHtml(widget.id)}"
           />
-          <button type="button" class="wg-btn-sm" data-wg-timer-custom="${escapeHtml(widget.id)}" title="Старт">▶</button>
+          <button type="button" class="wg-btn-sm" data-wg-timer-custom="${escapeHtml(widget.id)}" title="${tr('Старт', 'Start')}">▶</button>
         </div>
       </div>
       <div data-wg-timers-slot="1">${renderQuickTimersListHtml(timers)}</div>
@@ -755,51 +762,51 @@ function renderSingleWidget(widget: TabWidgetInstance, ctx: WidgetsRenderContext
     case 'top_processes':
       return ctx.systemWidgets
         ? renderTopProcessesWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка процессов…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка процессов…', 'Loading processes…')}</div></div>`;
     case 'power_timer':
       return ctx.systemWidgets
         ? renderPowerTimerWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка…', 'Loading…')}</div></div>`;
     case 'cleanup_tool':
       return ctx.systemWidgets
         ? renderCleanupToolWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка…', 'Loading…')}</div></div>`;
     case 'audio_outputs':
       return ctx.systemWidgets
         ? renderAudioOutputsWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка устройств…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка устройств…', 'Loading audio devices…')}</div></div>`;
     case 'gpu_status':
       return ctx.systemWidgets
         ? renderGpuStatusWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка GPU…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка GPU…', 'Loading GPU stats…')}</div></div>`;
     case 'local_ports':
       return ctx.systemWidgets
         ? renderLocalPortsWidget(widget, ctx.systemWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Сканирование портов…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Сканирование портов…', 'Scanning ports…')}</div></div>`;
     case 'currency_rates':
       return ctx.extraWidgets && ctx.pillConfig
         ? renderCurrencyRatesWidget(widget, ctx.extraWidgets, ctx.pillConfig)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка курсов…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка курсов…', 'Loading rates…')}</div></div>`;
     case 'pass_uuid_gen':
       return ctx.extraWidgets
         ? renderPassUuidWidget(widget, ctx.extraWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Генератор…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Генератор…', 'Generator…')}</div></div>`;
     case 'shell_macros':
       return ctx.extraWidgets
         ? renderShellMacrosWidget(widget, ctx.extraWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Загрузка…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Загрузка…', 'Loading…')}</div></div>`;
     case 'ambient_noise':
       return ctx.extraWidgets
         ? renderAmbientNoiseWidget(widget, ctx.extraWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Эмбиент…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Эмбиент…', 'Ambient…')}</div></div>`;
     case 'web_bookmarks':
       return renderWebBookmarksWidget(widget);
     case 'steam_hub':
       return ctx.extraWidgets
         ? renderSteamHubWidget(widget, ctx.extraWidgets)
-        : '<div class="wg-card"><div class="wg-muted">Сканирование Steam…</div></div>';
+        : `<div class="wg-card"><div class="wg-muted">${tr('Сканирование Steam…', 'Scanning Steam…')}</div></div>`;
     default:
-      return `<div class="wg-card"><div class="wg-muted">Неизвестный виджет: ${escapeHtml(widget.kind)}</div></div>`;
+      return `<div class="wg-card"><div class="wg-muted">${tr('Неизвестный виджет', 'Unknown widget')}: ${escapeHtml(widget.kind)}</div></div>`;
   }
 }
 
@@ -816,9 +823,9 @@ export function renderComposableTab(ctx: WidgetsRenderContext): string {
       <div class="tab-panel tab-composable is-empty" data-tab="${escapeHtml(ctx.tabId)}">
         <div class="wg-empty-tab">
           ${icons.sliders(20)}
-          <div class="wg-empty-title">Вкладка пока пустая</div>
-          <div class="wg-empty-sub">Откройте Настройки → Конструктор Вкладок и добавьте нужные блоки.</div>
-          <button type="button" class="btn-accent" id="btn-wg-open-settings">Открыть Конструктор</button>
+          <div class="wg-empty-title">${tr('Вкладка пока пустая', 'This tab is empty')}</div>
+          <div class="wg-empty-sub">${tr('Откройте Настройки → Конструктор Вкладок и добавьте нужные блоки.', 'Open Settings → Tab Builder to add widgets.')}</div>
+          <button type="button" class="btn-accent" id="btn-wg-open-settings">${tr('Открыть Конструктор', 'Open Builder')}</button>
         </div>
       </div>
     `;
@@ -838,9 +845,9 @@ export function renderComposableTab(ctx: WidgetsRenderContext): string {
           data-wg-rows="${rows}"
           style="grid-column: span ${cols}; grid-row: span ${rows};"
         >
-          <span class="wg-drag-handle" data-wg-drag-handle="1" title="Перетащить блок">${icons.grip(12)}</span>
+          <span class="wg-drag-handle" data-wg-drag-handle="1" title="${tr('Перетащить блок', 'Drag widget')}">${icons.grip(12)}</span>
           ${renderSingleWidget(w, ctx)}
-          <span class="wg-resize-handle" data-wg-resize-handle="1" title="Потяните, чтобы растянуть или сузить (${cols}×${rows})"></span>
+          <span class="wg-resize-handle" data-wg-resize-handle="1" title="${tr('Потяните, чтобы растянуть или сузить', 'Drag to resize')} (${cols}×${rows})"></span>
         </div>
       `;
     })
@@ -878,7 +885,7 @@ export function patchWidgetsLiveDom(
       el.classList.toggle('is-mid', cpu_percent >= 60 && cpu_percent < 85);
     });
     root.querySelectorAll<HTMLElement>('[data-wg-pc-ram-lbl]').forEach((el) => {
-      el.textContent = `RAM · ${ram_used_gb}/${ram_total_gb}Г`;
+      el.textContent = `RAM · ${ram_used_gb}/${ram_total_gb}${tr('Г', 'G')}`;
     });
     root.querySelectorAll<HTMLElement>('[data-wg-pc-ram-val]').forEach((el) => {
       el.textContent = `${ram_percent}%`;
@@ -890,7 +897,7 @@ export function patchWidgetsLiveDom(
     });
     if (battery?.present) {
       root.querySelectorAll<HTMLElement>('[data-wg-pc-bat]').forEach((el) => {
-        el.innerHTML = `${battery.charging ? icons.batteryCharging(12) : icons.battery(12)} Питание: ${battery.percent}%${battery.charging ? ' (зарядка)' : ''}`;
+        el.innerHTML = `${battery.charging ? icons.batteryCharging(12) : icons.battery(12)} ${tr('Питание', 'Power')}: ${battery.percent}%${battery.charging ? tr(' (зарядка)', ' (charging)') : ''}`;
       });
     }
   }

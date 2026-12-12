@@ -106,11 +106,18 @@ pub fn start_timer(
     let total_sec = clamped_mins * 60;
     let target_unix_ms = now_unix_ms().saturating_add(u64::from(total_sec) * 1000);
 
+    let en = crate::i18n::app_is_en(app);
     let (status, gen) = {
         let mut guard = shared
             .inner
             .lock()
-            .map_err(|_| "Не удалось заблокировать таймер питания".to_string())?;
+            .map_err(|_| {
+                if en {
+                    "Failed to lock power timer".to_string()
+                } else {
+                    "Не удалось заблокировать таймер питания".to_string()
+                }
+            })?;
         guard.generation = guard.generation.wrapping_add(1);
         guard.status = PowerTimerStatus {
             active: true,
@@ -165,11 +172,18 @@ pub fn cancel_timer(
     app: &AppHandle,
     shared: &Arc<PowerTimerShared>,
 ) -> Result<PowerTimerStatus, String> {
+    let en = crate::i18n::app_is_en(app);
     let status = {
         let mut guard = shared
             .inner
             .lock()
-            .map_err(|_| "Не удалось заблокировать таймер питания".to_string())?;
+            .map_err(|_| {
+                if en {
+                    "Failed to lock power timer".to_string()
+                } else {
+                    "Не удалось заблокировать таймер питания".to_string()
+                }
+            })?;
         guard.generation = guard.generation.wrapping_add(1);
         guard.status.active = false;
         shared.cv.notify_all();

@@ -179,10 +179,14 @@ pub fn list_audio_outputs() -> Vec<AudioOutputInfo> {
 }
 
 /// Устанавливает выбранное устройство аудиовыходом по умолчанию для всех ролей Windows
-pub fn set_default_audio_output(device_id: &str) -> Result<Vec<AudioOutputInfo>, String> {
+pub fn set_default_audio_output(device_id: &str, en: bool) -> Result<Vec<AudioOutputInfo>, String> {
     let trimmed = device_id.trim();
     if trimmed.is_empty() {
-        return Err("Пустой идентификатор устройства".to_string());
+        return Err(if en {
+            "Empty device ID".to_string()
+        } else {
+            "Пустой идентификатор устройства".to_string()
+        });
     }
 
     #[cfg(windows)]
@@ -191,9 +195,14 @@ pub fn set_default_audio_output(device_id: &str) -> Result<Vec<AudioOutputInfo>,
         let did_init = hr.is_ok();
 
         let res = (|| -> Result<(), String> {
-            let policy: IPolicyConfig =
-                CoCreateInstance(&CLSID_POLICY_CONFIG, None, CLSCTX_ALL)
-                    .map_err(|e| format!("IPolicyConfig недоступен: {e}"))?;
+            let policy: IPolicyConfig = CoCreateInstance(&CLSID_POLICY_CONFIG, None, CLSCTX_ALL)
+                .map_err(|e| {
+                    if en {
+                        format!("IPolicyConfig unavailable: {e}")
+                    } else {
+                        format!("IPolicyConfig недоступен: {e}")
+                    }
+                })?;
 
             let wide: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
             let ptr = PCWSTR(wide.as_ptr());
@@ -201,7 +210,11 @@ pub fn set_default_audio_output(device_id: &str) -> Result<Vec<AudioOutputInfo>,
             for role in [eConsole, eMultimedia, eCommunications] {
                 let call_hr = policy.set_default_endpoint(ptr, role);
                 if call_hr.is_err() {
-                    return Err(format!("Ошибка переключения аудиовыхода: {:?}", call_hr));
+                    return Err(if en {
+                        format!("Failed to switch audio output: {:?}", call_hr)
+                    } else {
+                        format!("Ошибка переключения аудиовыхода: {:?}", call_hr)
+                    });
                 }
             }
             Ok(())

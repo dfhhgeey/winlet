@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import type {
   CryptoRatesPayload,
   CurrencyRatesPayload,
@@ -6,7 +7,7 @@ import type {
   TabWidgetInstance,
 } from '../../core/types';
 import { icons } from '../../ui/icons';
-import { AMBIENT_TRACKS, type AmbientTrackId } from './ambient';
+import { getAmbientTracks, type AmbientTrackId } from './ambient';
 
 export interface ShellMacroItem {
   id: string;
@@ -101,10 +102,10 @@ export function getMacrosFromWidget(widget: TabWidgetInstance): ShellMacroItem[]
   const raw = widget.settings?.macros;
   if (!Array.isArray(raw)) {
     return [
-      { id: 'mc-dns', name: 'Сброс DNS', command: 'ipconfig /flushdns', shell: 'cmd' },
+      { id: 'mc-dns', name: tr('Сброс DNS', 'Flush DNS'), command: 'ipconfig /flushdns', shell: 'cmd' },
       {
         id: 'mc-ip',
-        name: 'Мой внешний IP',
+        name: tr('Мой внешний IP', 'My Public IP'),
         command: '(Invoke-RestMethod -UseBasicParsing https://api.ipify.org)',
         shell: 'powershell',
       },
@@ -183,7 +184,7 @@ export function renderCurrencyRatesWidget(
   rt: ExtraWidgetsRuntime,
   pill: PillWidgetsConfig,
 ): string {
-  const heading = (widget.title || '').trim() || 'Валюта и крипта';
+  const heading = (widget.title || '').trim() || tr('Валюта и крипта', 'Currencies & Crypto');
   const rates = rt.fxRates?.rates;
   const usdRub = rates?.RUB ? rates.RUB.toFixed(2) : '—';
   const eurRub = rates?.RUB && rates?.EUR ? (rates.RUB / rates.EUR).toFixed(2) : '—';
@@ -198,7 +199,7 @@ export function renderCurrencyRatesWidget(
         <span class="wg-head-title">${icons.activity(13)} ${escapeHtml(heading)}</span>
         <div class="wg-head-actions">
           ${pill.show_currency ? `<span class="wg-fx-pill-tag">${escapeHtml(pill.currency_pair || 'USD/RUB')}</span>` : ''}
-          <button type="button" class="wg-icon-btn" data-wg-fx-refresh="${escapeHtml(widget.id)}" title="Обновить курсы">${icons.refresh(11)}</button>
+          <button type="button" class="wg-icon-btn" data-wg-fx-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить курсы', 'Refresh rates')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-fx-grid">
@@ -236,7 +237,7 @@ export function renderPassUuidWidget(
   widget: TabWidgetInstance,
   rt: ExtraWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Пароли и UUID';
+  const heading = (widget.title || '').trim() || tr('Пароли и UUID', 'Passwords & UUID');
   const lens = [12, 16, 24];
 
   return `
@@ -254,10 +255,10 @@ export function renderPassUuidWidget(
           type="button"
           class="wg-gen-value"
           data-wg-gen-copy="${escapeHtml(widget.id)}"
-          title="Нажмите, чтобы скопировать"
+          title="${tr('Нажмите, чтобы скопировать', 'Click to copy')}"
         >${escapeHtml(rt.genValue)}</button>
-        <button type="button" class="wg-icon-btn" data-wg-gen-next="${escapeHtml(widget.id)}" title="Сгенерировать новый">${icons.refresh(11)}</button>
-        <button type="button" class="wg-icon-btn" data-wg-gen-copy="${escapeHtml(widget.id)}" title="Копировать">${icons.copy(11)}</button>
+        <button type="button" class="wg-icon-btn" data-wg-gen-next="${escapeHtml(widget.id)}" title="${tr('Сгенерировать новый', 'Generate new')}">${icons.refresh(11)}</button>
+        <button type="button" class="wg-icon-btn" data-wg-gen-copy="${escapeHtml(widget.id)}" title="${tr('Копировать', 'Copy')}">${icons.copy(11)}</button>
       </div>
       ${
         rt.genMode !== 'uuid'
@@ -272,7 +273,7 @@ export function renderPassUuidWidget(
             .join('')}
           ${
             rt.genMode === 'pass'
-              ? `<button type="button" class="wg-mini-pill ${rt.genIncludeSymbols ? 'is-active' : ''}" data-wg-gen-sym="${escapeHtml(widget.id)}" title="Спецсимволы">!@#</button>`
+              ? `<button type="button" class="wg-mini-pill ${rt.genIncludeSymbols ? 'is-active' : ''}" data-wg-gen-sym="${escapeHtml(widget.id)}" title="${tr('Спецсимволы', 'Special symbols')}">!@#</button>`
               : ''
           }
         </div>
@@ -288,7 +289,7 @@ export function renderShellMacrosWidget(
   widget: TabWidgetInstance,
   rt: ExtraWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Shell-макросы';
+  const heading = (widget.title || '').trim() || tr('Shell-макросы', 'Shell Macros');
   const macros = getMacrosFromWidget(widget);
 
   const rowsHtml =
@@ -313,13 +314,13 @@ export function renderShellMacrosWidget(
                   type="button"
                   class="wg-mini-del"
                   data-wg-macro-del="${escapeHtml(widget.id)}:${escapeHtml(m.id)}"
-                  title="Удалить"
+                  title="${tr('Удалить', 'Delete')}"
                 >×</button>
               </div>
             `;
           })
           .join('')
-      : '<div class="wg-muted">Добавьте скрипт ниже</div>';
+      : `<div class="wg-muted">${tr('Добавьте скрипт ниже', 'Add a script below')}</div>`;
 
   return `
     <div class="wg-card wg-macros">
@@ -332,15 +333,15 @@ export function renderShellMacrosWidget(
           type="text"
           class="wg-input widget-focus-input wg-macro-in-name"
           data-wg-macro-name="${escapeHtml(widget.id)}"
-          placeholder="Имя..."
+          placeholder="${tr('Имя...', 'Name...')}"
         />
         <input
           type="text"
           class="wg-input widget-focus-input"
           data-wg-macro-cmd="${escapeHtml(widget.id)}"
-          placeholder="Команда..."
+          placeholder="${tr('Команда...', 'Command...')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-macro-add="${escapeHtml(widget.id)}" title="Добавить">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-macro-add="${escapeHtml(widget.id)}" title="${tr('Добавить', 'Add')}">+</button>
       </div>
     </div>
   `;
@@ -351,7 +352,7 @@ export function renderAmbientNoiseWidget(
   widget: TabWidgetInstance,
   rt: ExtraWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Эмбиент-шум';
+  const heading = (widget.title || '').trim() || tr('Эмбиент-шум', 'Ambient Sounds');
   const anyPlaying = rt.ambientTracks.size > 0;
 
   return `
@@ -362,13 +363,13 @@ export function renderAmbientNoiseWidget(
           <span class="wg-head-val" data-wg-ambient-pct>${rt.ambientVolume}%</span>
           ${
             anyPlaying
-              ? `<button type="button" class="wg-link-btn" data-wg-ambient-stop="${escapeHtml(widget.id)}">Стоп</button>`
+              ? `<button type="button" class="wg-link-btn" data-wg-ambient-stop="${escapeHtml(widget.id)}">${tr('Стоп', 'Stop')}</button>`
               : ''
           }
         </div>
       </div>
       <div class="wg-ambient-tracks">
-        ${AMBIENT_TRACKS.map(
+        ${getAmbientTracks().map(
           (t) => `
           <button
             type="button"
@@ -393,7 +394,7 @@ export function renderAmbientNoiseWidget(
 
 // #42 Быстрые веб-закладки
 export function renderWebBookmarksWidget(widget: TabWidgetInstance): string {
-  const heading = (widget.title || '').trim() || 'Закладки';
+  const heading = (widget.title || '').trim() || tr('Закладки', 'Bookmarks');
   const list = getBookmarksFromWidget(widget);
 
   const itemsHtml =
@@ -415,13 +416,13 @@ export function renderWebBookmarksWidget(widget: TabWidgetInstance): string {
                 type="button"
                 class="wg-mini-del"
                 data-wg-bm-del="${escapeHtml(widget.id)}:${escapeHtml(b.id)}"
-                title="Удалить"
+                title="${tr('Удалить', 'Delete')}"
               >×</button>
             </div>
           `,
           )
           .join('')
-      : '<div class="wg-muted">Добавьте ссылку ниже</div>';
+      : `<div class="wg-muted">${tr('Добавьте ссылку ниже', 'Add a link below')}</div>`;
 
   return `
     <div class="wg-card wg-bookmarks">
@@ -434,9 +435,9 @@ export function renderWebBookmarksWidget(widget: TabWidgetInstance): string {
           type="text"
           class="wg-input widget-focus-input"
           data-wg-bm-url="${escapeHtml(widget.id)}"
-          placeholder="https://сайт или имя:url"
+          placeholder="${tr('https://сайт или имя:url', 'https://site or label:url')}"
         />
-        <button type="button" class="wg-btn-sm" data-wg-bm-add="${escapeHtml(widget.id)}" title="Добавить">+</button>
+        <button type="button" class="wg-btn-sm" data-wg-bm-add="${escapeHtml(widget.id)}" title="${tr('Добавить', 'Add')}">+</button>
       </div>
     </div>
   `;
@@ -447,15 +448,16 @@ export function renderSteamHubWidget(
   widget: TabWidgetInstance,
   rt: ExtraWidgetsRuntime,
 ): string {
-  const heading = (widget.title || '').trim() || 'Мини-хаб Steam';
+  const heading = (widget.title || '').trim() || tr('Мини-хаб Steam', 'Steam Mini Hub');
   const hub = rt.steamHub;
+  const gbUnit = tr('ГБ', 'GB');
 
   const listHtml = !hub
-    ? '<div class="wg-muted">Сканирование библиотеки Steam…</div>'
+    ? `<div class="wg-muted">${tr('Сканирование библиотеки Steam…', 'Scanning Steam library…')}</div>`
     : !hub.installed
-      ? '<div class="wg-muted">Steam не найден на этом ПК</div>'
+      ? `<div class="wg-muted">${tr('Steam не найден на этом ПК', 'Steam not found on this PC')}</div>`
       : hub.games.length === 0
-        ? '<div class="wg-muted">Установленных игр не найдено</div>'
+        ? `<div class="wg-muted">${tr('Установленных игр не найдено', 'No installed games found')}</div>`
         : hub.games
             .map((g) => {
               const isRunning = hub.running_app_id > 0 && g.app_id === hub.running_app_id;
@@ -464,11 +466,11 @@ export function renderSteamHubWidget(
                   type="button"
                   class="wg-steam-row ${isRunning ? 'is-running' : ''}"
                   data-wg-open-path="steam://rungameid/${g.app_id}"
-                  title="Запустить ${escapeHtml(g.name)} (${g.size_gb} ГБ)"
+                  title="${tr('Запустить', 'Launch')} ${escapeHtml(g.name)} (${g.size_gb} ${gbUnit})"
                 >
                   <span class="wg-steam-play">${icons.play(10)}</span>
                   <span class="wg-steam-name">${escapeHtml(g.name)}</span>
-                  <span class="wg-steam-meta">${isRunning ? 'Играет' : `${g.size_gb} ГБ`}</span>
+                  <span class="wg-steam-meta">${isRunning ? tr('Играет', 'Playing') : `${g.size_gb} ${gbUnit}`}</span>
                 </button>
               `;
             })
@@ -479,8 +481,8 @@ export function renderSteamHubWidget(
       <div class="wg-head">
         <span class="wg-head-title">${icons.gamepad(13)} ${escapeHtml(heading)}</span>
         <div class="wg-head-actions">
-          <button type="button" class="wg-link-btn" data-wg-open-path="steam://open/games" title="Открыть библиотеку Steam">Библиотека</button>
-          <button type="button" class="wg-icon-btn" data-wg-steam-refresh="${escapeHtml(widget.id)}" title="Обновить список">${icons.refresh(11)}</button>
+          <button type="button" class="wg-link-btn" data-wg-open-path="steam://open/games" title="${tr('Открыть библиотеку Steam', 'Open Steam Library')}">${tr('Библиотека', 'Library')}</button>
+          <button type="button" class="wg-icon-btn" data-wg-steam-refresh="${escapeHtml(widget.id)}" title="${tr('Обновить список', 'Refresh list')}">${icons.refresh(11)}</button>
         </div>
       </div>
       <div class="wg-steam-list">${listHtml}</div>

@@ -142,6 +142,7 @@ async fn fetch_binance_fallback(client: &reqwest::Client) -> Option<HashMap<Stri
 pub async fn get_crypto_rates(
     cache: &Mutex<Option<CryptoRatesPayload>>,
     force_refresh: bool,
+    en: bool,
 ) -> Result<CryptoRatesPayload, String> {
     let now = now_secs();
     let mut fallback_stale: Option<CryptoRatesPayload> = None;
@@ -196,16 +197,24 @@ pub async fn get_crypto_rates(
         return Ok(stale);
     }
 
-    Err("Не удалось загрузить криптокурсы".to_string())
+    Err(if en {
+        "Failed to load crypto rates".to_string()
+    } else {
+        "Не удалось загрузить криптокурсы".to_string()
+    })
 }
 
 /// Выполняет пользовательский shell-макрос в фоне без мигания окна консоли
-pub fn run_shell_macro_now(command: &str, shell: &str) -> MacroRunResult {
+pub fn run_shell_macro_now(command: &str, shell: &str, en: bool) -> MacroRunResult {
     let trimmed = command.trim();
     if trimmed.is_empty() {
         return MacroRunResult {
             ok: false,
-            output: "Пустая команда".to_string(),
+            output: if en {
+                "Empty command".to_string()
+            } else {
+                "Пустая команда".to_string()
+            },
         };
     }
 
@@ -237,9 +246,17 @@ pub fn run_shell_macro_now(command: &str, shell: &str) -> MacroRunResult {
             } else if !stderr.is_empty() {
                 stderr
             } else if out.status.success() {
-                "Выполнено успешно".to_string()
+                if en {
+                    "Completed successfully".to_string()
+                } else {
+                    "Выполнено успешно".to_string()
+                }
             } else {
-                format!("Код выхода: {:?}", out.status.code())
+                if en {
+                    format!("Exit code: {:?}", out.status.code())
+                } else {
+                    format!("Код выхода: {:?}", out.status.code())
+                }
             };
             let compact: String = combined.lines().next().unwrap_or(&combined).chars().take(160).collect();
             MacroRunResult {
@@ -249,7 +266,11 @@ pub fn run_shell_macro_now(command: &str, shell: &str) -> MacroRunResult {
         }
         Err(e) => MacroRunResult {
             ok: false,
-            output: format!("Ошибка запуска: {e}"),
+            output: if en {
+                format!("Launch error: {e}")
+            } else {
+                format!("Ошибка запуска: {e}")
+            },
         },
     }
 }

@@ -48,8 +48,8 @@ import type {
   TabWidgetInstance,
   TabWidgetKind,
 } from '../core/types';
-import { ACTION_TILE_CATALOG, type ActionTileId } from '../modules/launcher';
-import { WIDGET_CATALOG } from '../modules/widgets';
+import { getActionTileCatalog, type ActionTileId } from '../modules/launcher';
+import { getWidgetCatalog } from '../modules/widgets';
 import {
   canAddWidgetToGrid,
   canResizeWidgetInGrid,
@@ -529,23 +529,24 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                   ? `<div class="st-empty-hint tb-grid-empty">${tr('На этой вкладке пока нет блоков. Выберите виджеты ниже, чтобы добавить их.', 'No widgets on this tab yet. Pick widgets below to add them.')}</div>`
                   : targetWidgets
                       .map((w) => {
-                        const meta = WIDGET_CATALOG.find((c) => c.kind === w.kind);
+                        const meta = getWidgetCatalog().find((c) => c.kind === w.kind);
                         const label = meta?.label || w.kind;
                         let extraHtml = '';
 
                         if (w.kind === 'action_tiles') {
+                          const tileCatalog = getActionTileCatalog();
                           const saved = Array.isArray(w.settings?.tiles)
                             ? (w.settings!.tiles as ActionTileId[])
                             : [];
                           const activeSet =
                             saved.length > 0
                               ? new Set<string>(saved)
-                              : new Set<string>(ACTION_TILE_CATALOG.map((t) => t.id));
+                              : new Set<string>(tileCatalog.map((t) => t.id));
                           extraHtml = `
                             <div class="tb-wg-sub">
                               <div class="tb-wg-sub-label">${tr('Плитки в этом блоке:', 'Tiles in this block:')}</div>
                               <div class="tb-tile-chips">
-                                ${ACTION_TILE_CATALOG.map(
+                                ${tileCatalog.map(
                                   (tile) => `
                                   <button
                                     type="button"
@@ -657,7 +658,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="tb-catalog-title">${tr('Добавить блок на', 'Add widget to')} «${escapeHtml(currentTargetMeta.label)}»</div>
             <div class="tb-catalog-grid">
-              ${WIDGET_CATALOG.map((entry) => {
+              ${getWidgetCatalog().map((entry) => {
                 const dims = getDefaultWidgetDimensions(entry.kind);
                 const probe: TabWidgetInstance = {
                   id: '__probe__',
@@ -1744,7 +1745,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     const wgAddBtn = target.closest<HTMLButtonElement>('[data-wg-add-kind]');
     if (wgAddBtn && wgAddBtn.dataset.wgAddKind) {
       const kind = wgAddBtn.dataset.wgAddKind as TabWidgetKind;
-      const meta = WIDGET_CATALOG.find((c) => c.kind === kind);
+      const meta = getWidgetCatalog().find((c) => c.kind === kind);
       const dims = getDefaultWidgetDimensions(kind);
       const curList =
         builderTargetTab === 'home'
@@ -1859,7 +1860,7 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             if (w.id !== wid) return w;
             const cur = Array.isArray(w.settings?.tiles) && (w.settings!.tiles as string[]).length > 0
               ? [...(w.settings!.tiles as string[])]
-              : ACTION_TILE_CATALOG.map((t) => t.id);
+              : getActionTileCatalog().map((t) => t.id);
             const next = cur.includes(tileId)
               ? cur.filter((x) => x !== tileId)
               : [...cur, tileId];

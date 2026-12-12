@@ -1,13 +1,19 @@
+import { tr } from '../../core/i18n';
+
 //! Процедурный эмбиент-шум на Web Audio API (без внешних аудиофайлов, 0% CPU при выключении).
 
 export type AmbientTrackId = 'rain' | 'white' | 'wind' | 'drone';
 
-export const AMBIENT_TRACKS: Array<{ id: AmbientTrackId; label: string }> = [
-  { id: 'rain', label: 'Дождь' },
-  { id: 'white', label: 'Шум' },
-  { id: 'wind', label: 'Ветер' },
-  { id: 'drone', label: 'Космос' },
-];
+export function getAmbientTracks(): Array<{ id: AmbientTrackId; label: string }> {
+  return [
+    { id: 'rain', label: tr('Дождь', 'Rain') },
+    { id: 'white', label: tr('Шум', 'White Noise') },
+    { id: 'wind', label: tr('Ветер', 'Wind') },
+    { id: 'drone', label: tr('Космос', 'Space') },
+  ];
+}
+
+export const AMBIENT_TRACKS = getAmbientTracks();
 
 interface RunningTrackNodes {
   stop: () => void;
