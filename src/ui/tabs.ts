@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { DEFAULT_TABS_CONFIG } from '../core/ipc';
 import type {
   AgentsSnapshotPayload,
@@ -48,33 +49,41 @@ export interface TabDefinition {
   isCustom?: boolean;
 }
 
-export const TABS: TabDefinition[] = [
-  { id: 'home', label: 'Главная', icon: icons.home(12) },
-  { id: 'weather', label: 'Погода', icon: icons.weather(12) },
-  { id: 'chat', label: 'Чат', icon: icons.chat(12) },
-  { id: 'clipboard', label: 'Буфер', icon: icons.clipboard(12) },
-  { id: 'text', label: 'Текст', icon: icons.text(12) },
-  { id: 'shelf', label: 'Полка', icon: icons.shelf(12) },
-  { id: 'notes', label: 'Заметки', icon: icons.notes(12) },
-  { id: 'control', label: 'Управление', icon: icons.sliders(12) },
-  { id: 'phone', label: 'Телефон', icon: icons.smartphone(12) },
-];
+export function getTabs(): TabDefinition[] {
+  return [
+    { id: 'home', label: tr('Главная', 'Home'), icon: icons.home(12) },
+    { id: 'weather', label: tr('Погода', 'Weather'), icon: icons.weather(12) },
+    { id: 'chat', label: tr('Чат', 'Chat'), icon: icons.chat(12) },
+    { id: 'clipboard', label: tr('Буфер', 'Clipboard'), icon: icons.clipboard(12) },
+    { id: 'text', label: tr('Текст', 'Text'), icon: icons.text(12) },
+    { id: 'shelf', label: tr('Полка', 'Shelf'), icon: icons.shelf(12) },
+    { id: 'notes', label: tr('Заметки', 'Notes'), icon: icons.notes(12) },
+    { id: 'control', label: tr('Управление', 'Control'), icon: icons.sliders(12) },
+    { id: 'phone', label: tr('Телефон', 'Phone'), icon: icons.smartphone(12) },
+  ];
+}
 
-export const CUSTOM_TAB_ICONS: Array<{ id: string; label: string; render: (s?: number) => string }> = [
-  { id: 'sparkles', label: 'Звёзды', render: (s = 13) => icons.sparkles(s) },
-  { id: 'folder', label: 'Папка', render: (s = 13) => icons.folder(s) },
-  { id: 'gamepad', label: 'Игры', render: (s = 13) => icons.gamepad(s) },
-  { id: 'terminal', label: 'Код', render: (s = 13) => icons.terminal(s) },
-  { id: 'activity', label: 'Монитор', render: (s = 13) => icons.activity(s) },
-  { id: 'clock', label: 'Таймер', render: (s = 13) => icons.clock(s) },
-  { id: 'music', label: 'Музыка', render: (s = 13) => icons.music(s) },
-  { id: 'sliders', label: 'Пульт', render: (s = 13) => icons.sliders(s) },
-  { id: 'bot', label: 'Бот', render: (s = 13) => icons.bot(s) },
-  { id: 'palette', label: 'Палитра', render: (s = 13) => icons.palette(s) },
-];
+export const TABS: TabDefinition[] = getTabs();
+
+export function getCustomTabIcons(): Array<{ id: string; label: string; render: (s?: number) => string }> {
+  return [
+    { id: 'sparkles', label: tr('Звёзды', 'Sparkles'), render: (s = 13) => icons.sparkles(s) },
+    { id: 'folder', label: tr('Папка', 'Folder'), render: (s = 13) => icons.folder(s) },
+    { id: 'gamepad', label: tr('Игры', 'Games'), render: (s = 13) => icons.gamepad(s) },
+    { id: 'terminal', label: tr('Код', 'Code'), render: (s = 13) => icons.terminal(s) },
+    { id: 'activity', label: tr('Монитор', 'Monitor'), render: (s = 13) => icons.activity(s) },
+    { id: 'clock', label: tr('Таймер', 'Timer'), render: (s = 13) => icons.clock(s) },
+    { id: 'music', label: tr('Музыка', 'Music'), render: (s = 13) => icons.music(s) },
+    { id: 'sliders', label: tr('Пульт', 'Controls'), render: (s = 13) => icons.sliders(s) },
+    { id: 'bot', label: tr('Бот', 'Bot'), render: (s = 13) => icons.bot(s) },
+    { id: 'palette', label: tr('Палитра', 'Palette'), render: (s = 13) => icons.palette(s) },
+  ];
+}
+
+export const CUSTOM_TAB_ICONS = getCustomTabIcons();
 
 export function getCustomTabIconSvg(iconId: string, size = 12): string {
-  const found = CUSTOM_TAB_ICONS.find((item) => item.id === iconId);
+  const found = getCustomTabIcons().find((item) => item.id === iconId);
   return found ? found.render(size) : icons.sparkles(size);
 }
 
@@ -83,13 +92,14 @@ export function getVisibleTabs(tabsCfg?: TabsConfig): TabDefinition[] {
   const cfg = tabsCfg || DEFAULT_TABS_CONFIG;
   const hidden = new Set(cfg.hidden_tabs || []);
   const byId = new Map<string, TabDefinition>();
-  for (const t of TABS) {
+  const tabsList = getTabs();
+  for (const t of tabsList) {
     byId.set(t.id, t);
   }
   for (const ct of cfg.custom_tabs || []) {
     byId.set(ct.id, {
       id: ct.id,
-      label: ct.label || 'Вкладка',
+      label: ct.label || tr('Вкладка', 'Tab'),
       icon: getCustomTabIconSvg(ct.icon, 12),
       isCustom: true,
     });
@@ -108,7 +118,7 @@ export function getVisibleTabs(tabsCfg?: TabsConfig): TabDefinition[] {
   }
 
   const visible = orderedIds.filter((id) => !hidden.has(id)).map((id) => byId.get(id)!);
-  return visible.length > 0 ? visible : [TABS[0]];
+  return visible.length > 0 ? visible : [tabsList[0]];
 }
 
 // Возвращает список виджетов для «Главной» или пользовательской вкладки (иначе null)

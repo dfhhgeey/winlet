@@ -401,6 +401,9 @@ impl Default for TabsConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    /// Язык интерфейса: "ru" | "en"
+    #[serde(default = "crate::i18n::default_app_language")]
+    pub language: String,
     /// Задержка перед раскрытием панели при наведении (мс)
     pub expand_delay_ms: u64,
     /// Задержка перед схлопыванием панели после ухода курсора (мс)
@@ -463,6 +466,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            language: crate::i18n::default_app_language(),
             expand_delay_ms: 120,
             collapse_delay_ms: 400,
             animation_speed: 1.0,
@@ -493,9 +497,10 @@ impl Default for AppConfig {
 
 /// Базовые ярлыки при первом запуске (добавляются только если файлы реально существуют)
 fn default_shortcuts() -> Vec<AppShortcut> {
+    let en = crate::i18n::is_en_code(&crate::i18n::default_app_language());
     let candidates = [
-        ("explorer", "Проводник", r"C:\Windows\explorer.exe"),
-        ("notepad", "Блокнот", r"C:\Windows\System32\notepad.exe"),
+        ("explorer", if en { "Explorer" } else { "Проводник" }, r"C:\Windows\explorer.exe"),
+        ("notepad", if en { "Notepad" } else { "Блокнот" }, r"C:\Windows\System32\notepad.exe"),
     ];
 
     candidates
@@ -866,6 +871,7 @@ pub fn update_tabs_config(
 /// Входные параметры обновления общих настроек, оформления и хоткеев из окна настроек
 #[derive(Debug, Clone, Deserialize)]
 pub struct GeneralSettingsUpdate {
+    pub language: Option<String>,
     pub theme: Option<String>,
     pub accent_color: Option<String>,
     pub expand_delay_ms: Option<u64>,
@@ -893,29 +899,65 @@ pub fn update_general_settings(
     state: State<'_, Mutex<AppConfig>>,
     update: GeneralSettingsUpdate,
 ) -> Result<AppConfig, String> {
+    let err_lang = update
+        .language
+        .as_deref()
+        .map(crate::i18n::normalize_language)
+        .unwrap_or_else(|| {
+            state
+                .lock()
+                .map(|g| g.language.clone())
+                .unwrap_or_else(|_| crate::i18n::default_app_language())
+        });
+
     if let Some(ref hk) = update.toggle_island_hotkey {
         if !crate::modules::screenshot::hotkey::is_valid_hotkey(hk) {
-            return Err("Некорректный хоткей показа/скрытия острова (нужен модификатор + клавиша)".to_string());
+            return Err(crate::i18n::tr(
+                &err_lang,
+                "Некорректный хоткей показа/скрытия острова (нужен модификатор + клавиша)",
+                "Invalid show/hide island hotkey (modifier + key required)",
+            )
+            .to_string());
         }
     }
     if let Some(ref hk) = update.command_hotkey {
         if !crate::modules::screenshot::hotkey::is_valid_hotkey(hk) {
-            return Err("Некорректный хоткей командной строки (нужен модификатор + клавиша)".to_string());
+            return Err(crate::i18n::tr(
+                &err_lang,
+                "Некорректный хоткей командной строки (нужен модификатор + клавиша)",
+                "Invalid command palette hotkey (modifier + key required)",
+            )
+            .to_string());
         }
     }
     if let Some(ref hk) = update.region_hotkey {
         if !crate::modules::screenshot::hotkey::is_valid_hotkey(hk) {
-            return Err("Некорректный хоткей скриншота области (нужен модификатор + клавиша)".to_string());
+            return Err(crate::i18n::tr(
+                &err_lang,
+                "Некорректный хоткей скриншота области (нужен модификатор + клавиша)",
+                "Invalid region screenshot hotkey (modifier + key required)",
+            )
+            .to_string());
         }
     }
     if let Some(ref hk) = update.layout_fix_hotkey {
         if !crate::modules::screenshot::hotkey::is_valid_hotkey(hk) {
-            return Err("Некорректный хоткей исправления раскладки".to_string());
+            return Err(crate::i18n::tr(
+                &err_lang,
+                "Некорректный хоткей исправления раскладки",
+                "Invalid layout fix hotkey",
+            )
+            .to_string());
         }
     }
     if let Some(ref hk) = update.voice_hotkey {
         if !crate::modules::screenshot::hotkey::is_valid_hotkey(hk) {
-            return Err("Некорректный хоткей голосового ввода".to_string());
+            return Err(crate::i18n::tr(
+                &err_lang,
+                "Некорректный хоткей голосового ввода",
+                "Invalid voice typing hotkey",
+            )
+            .to_string());
         }
     }
 
@@ -925,13 +967,22 @@ pub fn update_general_settings(
         autostart_state = Some(actual);
     }
 
-    let (updated, reload_hotkeys, monitor_changed, skin_changed) = {
+    let (updated, reload_hotkeys, monitor_changed, skin_changed, lang_changed) = {
         let mut guard = state
             .lock()
             .map_err(|_| "Failed to lock config state".to_string())?;
         let mut hk_changed = false;
         let mut mon_changed = false;
         let mut sk_changed = false;
+        let mut lng_changed = false;
+
+        if let Some(lang) = update.language {
+            let clean = crate::i18n::normalize_language(&lang);
+            if guard.language != clean {
+                guard.language = clean;
+                lng_changed = true;
+            }
+        }
 
         if let Some(theme) = update.theme {
             if matches!(theme.as_str(), "obsidian" | "midnight" | "graphite" | "oled") {
@@ -1045,8 +1096,12 @@ pub fn update_general_settings(
 
         let cloned = guard.clone();
         save_config(&cloned)?;
-        (cloned, hk_changed, mon_changed, sk_changed)
+        (cloned, hk_changed, mon_changed, sk_changed, lng_changed)
     };
+
+    if lang_changed {
+        crate::core::tray::refresh_tray_language(&app);
+    }
 
     if skin_changed {
         crate::core::hit_test::set_gaze_enabled_for_app(&app, updated.pill_skin != "none");

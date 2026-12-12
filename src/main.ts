@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { setLang, tr } from './core/i18n';
 import {
   actionOpenTerminal,
   actionScreenshotFullscreen,
@@ -293,6 +294,7 @@ async function bootstrap(): Promise<void> {
   if (!app) return;
 
   let config: AppConfig = await getConfig();
+  setLang(config.language);
   const applyVisualConfig = (cfg: AppConfig): void => {
     document.documentElement.style.setProperty('--island-accent', cfg.accent_color || '#60a5fa');
     document.documentElement.dataset.theme = cfg.theme || 'obsidian';
@@ -308,7 +310,7 @@ async function bootstrap(): Promise<void> {
   let latestTimers: TimerEntry[] = await getActiveTimers().catch(() => []);
   let latestShelf: ShelfItem[] = await getShelfItems().catch(() => []);
   let latestNotes: NotesData = await getNotesData().catch(() => ({
-    folders: [{ id: 'general', name: 'Общее' }],
+    folders: [{ id: 'general', name: tr('Общее', 'General') }],
     notes: [],
   }));
   let latestShortcuts: AppShortcut[] = await getShortcuts();
@@ -448,20 +450,20 @@ async function bootstrap(): Promise<void> {
             <nav class="tabs-list" id="tabs-list" role="tablist"></nav>
             <div class="tabs-bar-right">
               <div class="tabs-rec-group" id="tabs-rec-group" hidden>
-                <button type="button" class="tabs-rec-stop-btn" id="btn-rec-stop-header" title="Остановить запись экрана и сохранить MP4">
+                <button type="button" class="tabs-rec-stop-btn" id="btn-rec-stop-header" title="${tr('Остановить запись экрана и сохранить MP4', 'Stop screen recording and save MP4')}">
                   <span class="rec-live-dot"></span>
                   <span id="tabs-rec-timer">00:00</span>
                   <span class="tabs-rec-stop-sq"></span>
                 </button>
-                <button type="button" class="tabs-rec-cancel-btn" id="btn-rec-cancel-header" title="Отменить запись без сохранения">
+                <button type="button" class="tabs-rec-cancel-btn" id="btn-rec-cancel-header" title="${tr('Отменить запись без сохранения', 'Cancel recording without saving')}">
                   ${icons.close(11)}
                 </button>
               </div>
-              <button type="button" class="tabs-bell-btn" id="btn-open-agents" title="ИИ-агенты (Antigravity и OpenCode)">
+              <button type="button" class="tabs-bell-btn" id="btn-open-agents" title="${tr('ИИ-агенты (Antigravity и OpenCode)', 'AI Agents (Antigravity & OpenCode)')}">
                 ${icons.bot(13)}
                 <span class="agents-hdr-badge" id="agents-hdr-badge" hidden></span>
               </button>
-              <button type="button" class="tabs-bell-btn" id="btn-open-settings" title="Настройки Win Island">
+              <button type="button" class="tabs-bell-btn" id="btn-open-settings" title="${tr('Настройки Win Island', 'Win Island Settings')}">
                 ${icons.settings(13)}
               </button>
               <div class="tabs-status-pill" id="tabs-clock">--:--</div>
@@ -728,7 +730,7 @@ async function bootstrap(): Promise<void> {
               },
             })),
             {
-              label: 'Отмена',
+              label: tr('Отмена', 'Cancel'),
               variant: 'deny' as const,
               onClick: () => {
                 void resolveAgentDecision(item.id, 'cancel');
@@ -737,14 +739,14 @@ async function bootstrap(): Promise<void> {
           ]
         : [
             {
-              label: 'Разрешить',
+              label: tr('Разрешить', 'Allow'),
               variant: 'allow' as const,
               onClick: () => {
                 void resolveAgentDecision(item.id, 'allow');
               },
             },
             {
-              label: 'Запретить',
+              label: tr('Запретить', 'Deny'),
               variant: 'deny' as const,
               onClick: () => {
                 void resolveAgentDecision(item.id, 'deny');
@@ -755,7 +757,7 @@ async function bootstrap(): Promise<void> {
     controller.showNotification({
       id: item.id,
       title: item.title,
-      subtitle: item.detail || `${item.label} ждёт вашего решения`,
+      subtitle: item.detail || tr(`${item.label} ждёт вашего решения`, `${item.label} is waiting for your decision`),
       buttons,
       sticky: true,
       durationMs: 120_000,
@@ -1124,20 +1126,20 @@ async function bootstrap(): Promise<void> {
     textToolsUi.text = prev;
     textToolsUi.lastProgrammaticText = prev;
     refreshTextToolsTabSlot(true);
-    setTextToolsStatus({ kind: 'info', message: 'Последнее действие отменено' }, 2600);
+    setTextToolsStatus({ kind: 'info', message: tr('Последнее действие отменено', 'Last action undone') }, 2600);
   };
 
   const runTextTranslation = async (): Promise<void> => {
     const sourceText = textToolsUi.text;
     if (!sourceText.trim()) {
-      setTextToolsStatus({ kind: 'error', message: 'Введите или вставьте текст для перевода' }, 3000);
+      setTextToolsStatus({ kind: 'error', message: tr('Введите или вставьте текст для перевода', 'Enter or paste text to translate') }, 3000);
       return;
     }
 
     const reqId = ++translateReqSeq;
     textToolsUi.openLangMenu = null;
     textToolsUi.translating = true;
-    textToolsUi.status = { kind: 'info', message: 'Выполняю перевод…' };
+    textToolsUi.status = { kind: 'info', message: tr('Выполняю перевод…', 'Translating…') };
     if (controller.getActiveTab() === 'text') {
       refreshTextToolsTabSlot(false);
     }
@@ -1149,12 +1151,12 @@ async function bootstrap(): Promise<void> {
       textToolsUi.translating = false;
       const srcCode = getLangShortLabel(res.detected_source, SOURCE_LANGS);
       const tgtCode = getLangShortLabel(res.target_lang, TARGET_LANGS);
-      const cacheTag = res.from_cache ? ' · кэш' : '';
+      const cacheTag = res.from_cache ? tr(' · кэш', ' · cached') : '';
       applyEditorTextChange(
         res.translated_text,
         {
           kind: 'success',
-          message: `Переведено: ${srcCode} → ${tgtCode} (${res.provider}${cacheTag})`,
+          message: `${tr('Переведено', 'Translated')}: ${srcCode} → ${tgtCode} (${res.provider}${cacheTag})`,
         },
         true,
         5000,
@@ -1688,8 +1690,8 @@ async function bootstrap(): Promise<void> {
               st.remainingSec = 20;
               playGentleChime();
               controller.showNotification({
-                title: 'Перерыв для глаз (20-20-20)',
-                subtitle: 'Посмотрите 20 секунд вдаль на 6 метров',
+                title: tr('Перерыв для глаз (20-20-20)', 'Eye break (20-20-20)'),
+                subtitle: tr('Посмотрите 20 секунд вдаль на 6 метров', 'Look 20 ft (6 m) away for 20 seconds'),
                 durationMs: 5000,
               });
             } else {
@@ -1697,8 +1699,8 @@ async function bootstrap(): Promise<void> {
               st.remainingSec = st.workMin * 60;
               playGentleChime();
               controller.showNotification({
-                title: 'Отдых завершён',
-                subtitle: `Следующий цикл: ${st.workMin} мин`,
+                title: tr('Отдых завершён', 'Rest finished'),
+                subtitle: tr(`Следующий цикл: ${st.workMin} мин`, `Next cycle: ${st.workMin} min`),
                 durationMs: 3200,
               });
             }
@@ -1806,7 +1808,7 @@ async function bootstrap(): Promise<void> {
           await actionOpenTerminal();
         } catch (err) {
           controller.showNotification({
-            title: 'Не удалось открыть терминал',
+            title: tr('Не удалось открыть терминал', 'Failed to open terminal'),
             subtitle: String(err),
             durationMs: 3000,
           });
@@ -1818,13 +1820,13 @@ async function bootstrap(): Promise<void> {
         try {
           const [w, h] = await actionScreenshotFullscreen();
           controller.showNotification({
-            title: 'Скриншот экрана в буфере',
+            title: tr('Скриншот экрана в буфере', 'Screenshot copied to clipboard'),
             subtitle: `${w} × ${h} px`,
             durationMs: 2800,
           });
         } catch (err) {
           controller.showNotification({
-            title: 'Ошибка скриншота',
+            title: tr('Ошибка скриншота', 'Screenshot error'),
             subtitle: String(err),
             durationMs: 3000,
           });
@@ -1840,7 +1842,7 @@ async function bootstrap(): Promise<void> {
           await startScreenshotOverlay(tileId);
         } catch (err) {
           controller.showNotification({
-            title: 'Не удалось открыть захват',
+            title: tr('Не удалось открыть захват', 'Failed to start capture'),
             subtitle: String(err),
             durationMs: 3000,
           });
@@ -1851,7 +1853,7 @@ async function bootstrap(): Promise<void> {
         controller.forceIdle();
         void startVoiceTyping(true).catch((err) => {
           controller.showNotification({
-            title: 'Ошибка голосового ввода',
+            title: tr('Ошибка голосового ввода', 'Voice typing error'),
             subtitle: String(err),
             durationMs: 2400,
           });
@@ -1868,7 +1870,7 @@ async function bootstrap(): Promise<void> {
           await startScreenshotOverlay('record');
         } catch (err) {
           controller.showNotification({
-            title: 'Не удалось открыть запись экрана',
+            title: tr('Не удалось открыть запись экрана', 'Failed to start screen recording'),
             subtitle: String(err),
             durationMs: 3000,
           });
@@ -2155,7 +2157,7 @@ async function bootstrap(): Promise<void> {
       st.hud.textContent = `${desiredCols} × ${desiredRows}`;
     } else {
       st.cell.classList.add('is-resize-blocked');
-      st.hud.textContent = `${desiredCols} × ${desiredRows} · нет места`;
+      st.hud.textContent = `${desiredCols} × ${desiredRows} · ${tr('нет места', 'no space')}`;
     }
   });
 
@@ -2338,7 +2340,7 @@ async function bootstrap(): Promise<void> {
     onLaunch: (path) => {
       void launchShortcut(path).catch((err) => {
         controller.showNotification({
-          title: 'Не удалось запустить',
+          title: tr('Не удалось запустить', 'Failed to launch'),
           subtitle: String(err),
           durationMs: 3000,
         });
@@ -2378,7 +2380,7 @@ async function bootstrap(): Promise<void> {
       onStartDrag: (paths) => {
         void startShelfDrag(paths).catch((err) => {
           controller.showNotification({
-            title: 'Не удалось перетащить файл',
+            title: tr('Не удалось перетащить файл', 'Failed to drag file'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -2387,7 +2389,7 @@ async function bootstrap(): Promise<void> {
       onOpenFile: (path) => {
         void openExternalTarget(path).catch((err) => {
           controller.showNotification({
-            title: 'Не удалось открыть файл',
+            title: tr('Не удалось открыть файл', 'Failed to open file'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -2455,8 +2457,8 @@ async function bootstrap(): Promise<void> {
     if (target.closest('#btn-agent-copy-ag-hook')) {
       void phoneCopyText(agentsSnap.antigravity_hook_cmd).then(() => {
         controller.showNotification({
-          title: 'Команда хука скопирована',
-          subtitle: 'Готово для вставки в Antigravity / PowerShell',
+          title: tr('Команда хука скопирована', 'Hook command copied'),
+          subtitle: tr('Готово для вставки в Antigravity / PowerShell', 'Ready to paste into Antigravity / PowerShell'),
           durationMs: 1200,
         });
       });
@@ -2469,14 +2471,14 @@ async function bootstrap(): Promise<void> {
           agentsSnap = snap;
           refreshAgentsTabSlot();
           controller.showNotification({
-            title: 'Плагин OpenCode установлен',
-            subtitle: 'Перезапустите OpenCode для активации',
+            title: tr('Плагин OpenCode установлен', 'OpenCode plugin installed'),
+            subtitle: tr('Перезапустите OpenCode для активации', 'Restart OpenCode to activate'),
             durationMs: 2400,
           });
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Ошибка установки плагина',
+            title: tr('Ошибка установки плагина', 'Plugin installation error'),
             subtitle: String(err),
             durationMs: 2800,
           });
@@ -2489,7 +2491,7 @@ async function bootstrap(): Promise<void> {
         agentsSnap = snap;
         refreshAgentsTabSlot();
         controller.showNotification({
-          title: 'Плагин OpenCode удалён',
+          title: tr('Плагин OpenCode удалён', 'OpenCode plugin removed'),
           durationMs: 1600,
         });
       });
@@ -2517,7 +2519,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Ошибка сервера телефона',
+            title: tr('Ошибка сервера телефона', 'Phone server error'),
             subtitle: String(err),
             durationMs: 3200,
           });
@@ -2532,7 +2534,7 @@ async function bootstrap(): Promise<void> {
     if (target.closest('#btn-phone-copy-url') && phoneUi.status.url) {
       void phoneCopyText(phoneUi.status.url).then(() => {
         controller.showNotification({
-          title: 'Ссылка скопирована',
+          title: tr('Ссылка скопирована', 'Link copied'),
           subtitle: phoneUi.status.url ?? undefined,
           durationMs: 1000,
         });
@@ -2564,7 +2566,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Буфер пуст',
+            title: tr('Буфер пуст', 'Clipboard is empty'),
             subtitle: String(err),
             durationMs: 2400,
           });
@@ -2580,7 +2582,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Полка пуста',
+            title: tr('Полка пуста', 'Shelf is empty'),
             subtitle: String(err),
             durationMs: 2400,
           });
@@ -2613,7 +2615,7 @@ async function bootstrap(): Promise<void> {
     if (phCopyBtn && phCopyBtn.dataset.phoneCopyText !== undefined) {
       void phoneCopyText(phCopyBtn.dataset.phoneCopyText).then(() => {
         controller.showNotification({
-          title: 'Скопировано в буфер',
+          title: tr('Скопировано в буфер', 'Copied to clipboard'),
           durationMs: 1000,
         });
       });
@@ -2661,7 +2663,7 @@ async function bootstrap(): Promise<void> {
       event.stopPropagation();
       void openWindowsSettings(ctrlSettingsBtn.dataset.ctrlSettings).catch((err) => {
         controller.showNotification({
-          title: 'Не удалось открыть параметры',
+          title: tr('Не удалось открыть параметры', 'Failed to open Settings'),
           subtitle: String(err),
           durationMs: 2600,
         });
@@ -2682,7 +2684,7 @@ async function bootstrap(): Promise<void> {
           })
           .catch((err) => {
             controller.showNotification({
-              title: 'Ошибка Wi-Fi',
+              title: tr('Ошибка Wi-Fi', 'Wi-Fi error'),
               subtitle: String(err),
               durationMs: 2800,
             });
@@ -2703,7 +2705,7 @@ async function bootstrap(): Promise<void> {
           })
           .catch((err) => {
             controller.showNotification({
-              title: 'Ошибка Bluetooth',
+              title: tr('Ошибка Bluetooth', 'Bluetooth error'),
               subtitle: String(err),
               durationMs: 2800,
             });
@@ -2748,7 +2750,10 @@ async function bootstrap(): Promise<void> {
         .then((added) => {
           if (added.length > 0) {
             controller.showNotification({
-              title: added.length === 1 ? 'Файл на Полке' : `На Полку добавлено: ${added.length}`,
+              title:
+                added.length === 1
+                  ? tr('Файл на Полке', 'File on Shelf')
+                  : tr(`На Полку добавлено: ${added.length}`, `Added to Shelf: ${added.length}`),
               subtitle: added.map((a) => a.name).join(', '),
               durationMs: 2400,
             });
@@ -2772,14 +2777,14 @@ async function bootstrap(): Promise<void> {
       void copyShelfFileToClipboard(shelfCopyBtn.dataset.shelfCopy)
         .then(() => {
           controller.showNotification({
-            title: 'Файл скопирован в буфер',
-            subtitle: 'Можно вставить по Ctrl+V',
+            title: tr('Файл скопирован в буфер', 'File copied to clipboard'),
+            subtitle: tr('Можно вставить по Ctrl+V', 'Ready to paste with Ctrl+V'),
             durationMs: 2200,
           });
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Не удалось скопировать файл',
+            title: tr('Не удалось скопировать файл', 'Failed to copy file'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -2903,13 +2908,13 @@ async function bootstrap(): Promise<void> {
         else if (fmt === 'list') document.execCommand('insertUnorderedList');
         else if (fmt === 'heading') document.execCommand('formatBlock', false, 'h3');
         else if (fmt === 'code') {
-          const sel = window.getSelection()?.toString() || 'код';
+          const sel = window.getSelection()?.toString() || tr('код', 'code');
           document.execCommand('insertHTML', false, `<code>${sel.replace(/</g, '&lt;')}</code>&nbsp;`);
         } else if (fmt === 'checklist') {
           document.execCommand(
             'insertHTML',
             false,
-            `<div class="note-check-row"><input type="checkbox" class="note-check-box" /> <span>Задача</span></div>`,
+            `<div class="note-check-row"><input type="checkbox" class="note-check-box" /> <span>${tr('Задача', 'Task')}</span></div>`,
           );
         }
         cur.content_html = sanitizeNoteHtml(editor.innerHTML);
@@ -2937,7 +2942,7 @@ async function bootstrap(): Promise<void> {
     if (tmrPresetBtn && tmrPresetBtn.dataset.noteTimerMin) {
       const mins = Number(tmrPresetBtn.dataset.noteTimerMin);
       const cur = getActiveNote();
-      const label = cur?.title?.trim() || `Таймер ${mins} мин`;
+      const label = cur?.title?.trim() || `${tr('Таймер', 'Timer')} ${mins} ${tr('мин', 'min')}`;
       void addTimer(label, mins * 60, false);
       return;
     }
@@ -2946,7 +2951,7 @@ async function bootstrap(): Promise<void> {
       const inp = document.getElementById('note-timer-mins') as HTMLInputElement | null;
       const mins = Math.max(1, Math.min(360, Number(inp?.value || notesUi.customMinutes || '10')));
       const cur = getActiveNote();
-      const label = cur?.title?.trim() || `Таймер ${mins} мин`;
+      const label = cur?.title?.trim() || `${tr('Таймер', 'Timer')} ${mins} ${tr('мин', 'min')}`;
       void addTimer(label, mins * 60, false);
       return;
     }
@@ -2968,7 +2973,7 @@ async function bootstrap(): Promise<void> {
     if (remPresetBtn && remPresetBtn.dataset.noteRemindMin) {
       const mins = Number(remPresetBtn.dataset.noteRemindMin);
       const cur = getActiveNote();
-      const label = cur?.title?.trim() || cur?.plain_preview || 'Напоминание';
+      const label = cur?.title?.trim() || cur?.plain_preview || tr('Напоминание', 'Reminder');
       notesUi.reminderMenuOpen = false;
       void addTimer(label, mins * 60, true);
       refreshNotesTabSlot();
@@ -2986,7 +2991,7 @@ async function bootstrap(): Promise<void> {
         if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
         const diffSec = Math.max(5, Math.round((at.getTime() - now.getTime()) / 1000));
         const cur = getActiveNote();
-        const label = cur?.title?.trim() || cur?.plain_preview || `Напоминание на ${val}`;
+        const label = cur?.title?.trim() || cur?.plain_preview || tr(`Напоминание на ${val}`, `Reminder at ${val}`);
         notesUi.reminderMenuOpen = false;
         void addTimer(label, diffSec, true);
         refreshNotesTabSlot();
@@ -3003,9 +3008,9 @@ async function bootstrap(): Promise<void> {
       chatUi.geminiError = null;
       refreshChatTabSlot();
       if (merged.length > 4) {
-        setChatFeedback('info', 'Максимум 4 фото за сообщение');
+        setChatFeedback('info', tr('Максимум 4 фото за сообщение', 'Up to 4 images per message'));
       } else {
-        setChatFeedback('success', `Фото прикреплено (${limited.length})`);
+        setChatFeedback('success', `${tr('Фото прикреплено', 'Images attached')} (${limited.length})`);
       }
     };
 
@@ -3089,12 +3094,12 @@ async function bootstrap(): Promise<void> {
     if (target.closest('#btn-chat-copy-all')) {
       const transcript = formatGeminiTranscript(chatUi.geminiMessages);
       if (!transcript) {
-        setChatFeedback('info', 'Чат пуст');
+        setChatFeedback('info', tr('Чат пуст', 'Chat is empty'));
         return;
       }
       void copyTextToClipboard(transcript)
         .then(() => {
-          setChatFeedback('success', 'Чат скопирован');
+          setChatFeedback('success', tr('Чат скопирован', 'Chat copied'));
         })
         .catch((err) => {
           setChatFeedback('error', String(err));
@@ -3138,7 +3143,12 @@ async function bootstrap(): Promise<void> {
       const item = chatUi.geminiMessages[idx];
       if (item?.text) {
         void copyTextToClipboard(item.text).then(() => {
-          setChatFeedback('success', item.role === 'user' ? 'Сообщение скопировано' : 'Ответ скопирован');
+          setChatFeedback(
+            'success',
+            item.role === 'user'
+              ? tr('Сообщение скопировано', 'Message copied')
+              : tr('Ответ скопирован', 'Reply copied'),
+          );
         });
       }
       return;
@@ -3199,13 +3209,13 @@ async function bootstrap(): Promise<void> {
         chatUi.geminiPendingImages = [];
         chatUi.geminiError = null;
         refreshChatTabSlot();
-        setChatFeedback('info', 'Новый чат');
+        setChatFeedback('info', tr('Новый чат', 'New chat'));
         return;
       }
       const rect = measureChatHostRect();
       if (rect) {
         void newChatWebview(chatUi.activeProviderId, rect)
-          .then(() => setChatFeedback('info', 'Новый чат'))
+          .then(() => setChatFeedback('info', tr('Новый чат', 'New chat')))
           .catch((err) => setChatFeedback('error', String(err)));
       }
       return;
@@ -3223,7 +3233,7 @@ async function bootstrap(): Promise<void> {
               refreshChatTabSlot();
               const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
               inp?.focus();
-              setChatFeedback('success', 'Вставлено');
+              setChatFeedback('success', tr('Вставлено', 'Pasted'));
               return;
             }
             const clipImg = await geminiReadClipboardImage();
@@ -3232,10 +3242,10 @@ async function bootstrap(): Promise<void> {
               refreshChatTabSlot();
               const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
               inp?.focus();
-              setChatFeedback('success', 'Фото прикреплено');
+              setChatFeedback('success', tr('Фото прикреплено', 'Image attached'));
               return;
             }
-            setChatFeedback('info', 'Буфер пуст');
+            setChatFeedback('info', tr('Буфер пуст', 'Clipboard is empty'));
           } catch (err) {
             setChatFeedback('error', String(err));
           }
@@ -3243,7 +3253,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
       void pasteClipboardIntoChat(chatUi.activeProviderId)
-        .then(() => setChatFeedback('success', 'Вставлено'))
+        .then(() => setChatFeedback('success', tr('Вставлено', 'Pasted')))
         .catch((err) => setChatFeedback('error', String(err)));
       return;
     }
@@ -3312,7 +3322,7 @@ async function bootstrap(): Promise<void> {
         area?.focus();
         void startVoiceTyping(false);
       });
-      setTextToolsStatus({ kind: 'info', message: 'Голосовой ввод Windows (Win+H) запущен — диктуйте' }, 3600);
+      setTextToolsStatus({ kind: 'info', message: tr('Голосовой ввод Windows (Win+H) запущен — диктуйте', 'Windows voice typing (Win+H) started — speak now') }, 3600);
       window.setTimeout(() => controller.setPinnedOpen(false), 1800);
       return;
     }
@@ -3347,7 +3357,7 @@ async function bootstrap(): Promise<void> {
       if (!textToolsUi.text) return;
       void copyTextToClipboard(textToolsUi.text)
         .then(() => {
-          setTextToolsStatus({ kind: 'success', message: 'Результат скопирован в буфер' }, 2600);
+          setTextToolsStatus({ kind: 'success', message: tr('Результат скопирован в буфер', 'Result copied to clipboard') }, 2600);
         })
         .catch((err) => {
           setTextToolsStatus({ kind: 'error', message: String(err) }, 3600);
@@ -3359,12 +3369,12 @@ async function bootstrap(): Promise<void> {
       void readSystemClipboardText()
         .then((clipText) => {
           if (!clipText) {
-            setTextToolsStatus({ kind: 'info', message: 'В буфере обмена нет текста' }, 2600);
+            setTextToolsStatus({ kind: 'info', message: tr('В буфере обмена нет текста', 'No text in clipboard') }, 2600);
             return;
           }
           applyEditorTextChange(
             clipText,
-            { kind: 'info', message: 'Вставлено из буфера обмена' },
+            { kind: 'info', message: tr('Вставлено из буфера обмена', 'Pasted from clipboard') },
             true,
             2600,
           );
@@ -3377,7 +3387,7 @@ async function bootstrap(): Promise<void> {
 
     if (target.closest('#btn-text-clear')) {
       if (!textToolsUi.text) return;
-      applyEditorTextChange('', { kind: 'info', message: 'Поле очищено' }, true, 2400);
+      applyEditorTextChange('', { kind: 'info', message: tr('Поле очищено', 'Cleared') }, true, 2400);
       return;
     }
 
@@ -3388,10 +3398,10 @@ async function bootstrap(): Promise<void> {
       void setWindowFocusable(false);
       void pasteTextToPreviousWindow(textToolsUi.text)
         .then(() => {
-          setTextToolsStatus({ kind: 'success', message: 'Вставлено в предыдущее окно' }, 2600);
+          setTextToolsStatus({ kind: 'success', message: tr('Вставлено в предыдущее окно', 'Pasted into previous window') }, 2600);
         })
         .catch((err) => {
-          setTextToolsStatus({ kind: 'error', message: `Не удалось вставить: ${err}` }, 3600);
+          setTextToolsStatus({ kind: 'error', message: `${tr('Не удалось вставить', 'Failed to paste')}: ${err}` }, 3600);
         });
       return;
     }
@@ -3431,7 +3441,7 @@ async function bootstrap(): Promise<void> {
       if (filePath) {
         void openExternalTarget(filePath).catch((err) => {
           controller.showNotification({
-            title: 'Не удалось открыть запись',
+            title: tr('Не удалось открыть запись', 'Failed to open item'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -3472,7 +3482,7 @@ async function bootstrap(): Promise<void> {
       if (id) {
         void pasteClipboardItem(id).catch((err) => {
           controller.showNotification({
-            title: 'Не удалось вставить',
+            title: tr('Не удалось вставить', 'Failed to paste'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -3568,7 +3578,7 @@ async function bootstrap(): Promise<void> {
         .then((added) => {
           if (added) {
             controller.showNotification({
-              title: 'Ярлык добавлен',
+              title: tr('Ярлык добавлен', 'Shortcut added'),
               subtitle: added.name,
               durationMs: 2400,
             });
@@ -3653,7 +3663,7 @@ async function bootstrap(): Promise<void> {
     if (wgTimerMin && wgTimerMin.dataset.wgTimerMin) {
       const mins = Number(wgTimerMin.dataset.wgTimerMin);
       if (mins > 0) {
-        void addTimer(`Таймер ${mins} мин`, mins * 60, false);
+        void addTimer(`${tr('Таймер', 'Timer')} ${mins} ${tr('мин', 'min')}`, mins * 60, false);
       }
       return;
     }
@@ -3665,7 +3675,7 @@ async function bootstrap(): Promise<void> {
         `[data-wg-timer-input="${CSS.escape(wid)}"]`,
       );
       const mins = Math.max(1, Math.min(360, Number(inp?.value || '15')));
-      void addTimer(`Таймер ${mins} мин`, mins * 60, false);
+      void addTimer(`${tr('Таймер', 'Timer')} ${mins} ${tr('мин', 'min')}`, mins * 60, false);
       return;
     }
 
@@ -3985,8 +3995,8 @@ async function bootstrap(): Promise<void> {
       const found = findWidgetInTabs(wid);
       if (found) {
         randomResults.set(wid, {
-          kindLabel: 'Монетка',
-          result: Math.random() < 0.5 ? 'Орёл' : 'Решка',
+          kindLabel: tr('Монетка', 'Coin'),
+          result: Math.random() < 0.5 ? tr('Орёл', 'Heads') : tr('Решка', 'Tails'),
         });
         patchSingleWidgetCard(tabContent, found.widget, buildWidgetsContext());
       }
@@ -4025,7 +4035,7 @@ async function bootstrap(): Promise<void> {
           .filter(Boolean);
         if (items.length > 0) {
           const picked = items[Math.floor(Math.random() * items.length)];
-          randomResults.set(wid, { kindLabel: 'Выбор', result: picked });
+          randomResults.set(wid, { kindLabel: tr('Выбор', 'Pick'), result: picked });
           if (inp && inp.value !== found.widget.settings?.options) {
             mutateWidgetData(wid, (w) => {
               w.settings = { ...(w.settings || {}), options: raw };
@@ -4086,7 +4096,7 @@ async function bootstrap(): Promise<void> {
           void widgetsKillProcess(pid)
             .then(async () => {
               controller.showNotification({
-                title: 'Процесс завершён',
+                title: tr('Процесс завершён', 'Process terminated'),
                 subtitle: `PID ${pid}`,
                 durationMs: 1800,
               });
@@ -4105,7 +4115,7 @@ async function bootstrap(): Promise<void> {
             })
             .catch((err) => {
               controller.showNotification({
-                title: 'Не удалось завершить процесс',
+                title: tr('Не удалось завершить процесс', 'Failed to terminate process'),
                 subtitle: String(err),
                 durationMs: 2600,
               });
@@ -4138,7 +4148,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Ошибка таймера ПК',
+            title: tr('Ошибка таймера ПК', 'Power timer error'),
             subtitle: String(err),
             durationMs: 2400,
           });
@@ -4163,7 +4173,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Ошибка таймера ПК',
+            title: tr('Ошибка таймера ПК', 'Power timer error'),
             subtitle: String(err),
             durationMs: 2400,
           });
@@ -4203,14 +4213,14 @@ async function bootstrap(): Promise<void> {
         .then((stats) => {
           systemWidgets.cleanupStats = stats;
           controller.showNotification({
-            title: 'Корзина очищена',
-            subtitle: 'Все удалённые файлы окончательно стёрты',
+            title: tr('Корзина очищена', 'Recycle Bin emptied'),
+            subtitle: tr('Все удалённые файлы окончательно стёрты', 'All deleted files have been permanently removed'),
             durationMs: 2000,
           });
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Не удалось очистить корзину',
+            title: tr('Не удалось очистить корзину', 'Failed to empty Recycle Bin'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -4229,14 +4239,14 @@ async function bootstrap(): Promise<void> {
         .then(([res, stats]) => {
           systemWidgets.cleanupStats = stats;
           controller.showNotification({
-            title: 'Temp очищен',
-            subtitle: `Освобождено ${formatBytesCompact(res.freed_bytes)}${res.skipped_count > 0 ? ` (занято: ${res.skipped_count})` : ''}`,
+            title: tr('Temp очищен', 'Temp files cleaned'),
+            subtitle: `${tr('Освобождено', 'Freed')} ${formatBytesCompact(res.freed_bytes)}${res.skipped_count > 0 ? ` (${tr('занято', 'in use')}: ${res.skipped_count})` : ''}`,
             durationMs: 2400,
           });
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Ошибка очистки Temp',
+            title: tr('Ошибка очистки Temp', 'Temp cleanup error'),
             subtitle: String(err),
             durationMs: 2600,
           });
@@ -4268,7 +4278,7 @@ async function bootstrap(): Promise<void> {
           const active = devs.find((d) => d.is_default);
           if (active) {
             controller.showNotification({
-              title: 'Аудиовыход переключён',
+              title: tr('Аудиовыход переключён', 'Audio output switched'),
               subtitle: active.name,
               durationMs: 1800,
             });
@@ -4282,7 +4292,7 @@ async function bootstrap(): Promise<void> {
         })
         .catch((err) => {
           controller.showNotification({
-            title: 'Не удалось переключить аудио',
+            title: tr('Не удалось переключить аудио', 'Failed to switch audio output'),
             subtitle: String(err),
             durationMs: 2500,
           });
@@ -4366,11 +4376,11 @@ async function bootstrap(): Promise<void> {
       void copyTextToClipboard(extraWidgets.genValue)
         .then(() => {
           controller.showNotification({
-            title: 'Скопировано в буфер',
+            title: tr('Скопировано в буфер', 'Copied to clipboard'),
             subtitle:
               extraWidgets.genMode === 'uuid'
-                ? 'UUID v4 скопирован'
-                : 'Секрет скопирован',
+                ? tr('UUID v4 скопирован', 'UUID v4 copied')
+                : tr('Секрет скопирован', 'Secret copied'),
             durationMs: 1400,
           });
         })
@@ -4389,14 +4399,16 @@ async function bootstrap(): Promise<void> {
         void widgetsRunMacro(macro.command, macro.shell === 'cmd' ? 'cmd' : 'powershell')
           .then((res) => {
             controller.showNotification({
-              title: res.ok ? `Макрос «${macro.name}»` : `Ошибка «${macro.name}»`,
+              title: res.ok
+                ? `${tr('Макрос', 'Macro')} «${macro.name}»`
+                : `${tr('Ошибка', 'Error')} «${macro.name}»`,
               subtitle: res.output,
               durationMs: 2600,
             });
           })
           .catch((err) => {
             controller.showNotification({
-              title: 'Ошибка выполнения макроса',
+              title: tr('Ошибка выполнения макроса', 'Macro execution error'),
               subtitle: String(err),
               durationMs: 2600,
             });
@@ -4761,7 +4773,7 @@ async function bootstrap(): Promise<void> {
       refreshChatTabSlot();
       const inp = document.getElementById('chat-gemini-input') as HTMLTextAreaElement | null;
       inp?.focus();
-      setChatFeedback('success', `Фото прикреплено (${chatUi.geminiPendingImages.length})`);
+      setChatFeedback('success', `${tr('Фото прикреплено', 'Images attached')} (${chatUi.geminiPendingImages.length})`);
     });
   });
 
@@ -4810,7 +4822,7 @@ async function bootstrap(): Promise<void> {
         const listTitle = document.querySelector(
           `[data-note-select="${cur.id}"] .notes-item-title`,
         );
-        if (listTitle) listTitle.textContent = cur.title || 'Без названия';
+        if (listTitle) listTitle.textContent = cur.title || tr('Без названия', 'Untitled');
         scheduleNotesSave();
       }
       return;
@@ -4825,7 +4837,7 @@ async function bootstrap(): Promise<void> {
         const listPrev = document.querySelector(
           `[data-note-select="${cur.id}"] .notes-item-preview`,
         );
-        if (listPrev) listPrev.textContent = cur.plain_preview || 'Пустая заметка';
+        if (listPrev) listPrev.textContent = cur.plain_preview || tr('Пустая заметка', 'Empty note');
         scheduleNotesSave();
       }
       return;
@@ -4987,7 +4999,7 @@ async function bootstrap(): Promise<void> {
       }
       void setMonitorBrightness(monId, val).catch((err) => {
         controller.showNotification({
-          title: 'Не удалось изменить яркость',
+          title: tr('Не удалось изменить яркость', 'Failed to change brightness'),
           subtitle: String(err),
           durationMs: 2600,
         });
@@ -5052,9 +5064,24 @@ async function bootstrap(): Promise<void> {
   }
 
   await listenConfigUpdated(async (updatedCfg) => {
+    const langChanged = setLang(updatedCfg.language);
     config = updatedCfg;
     applyVisualConfig(updatedCfg);
     applySeasonalMode(updatedCfg.seasonal_mode);
+    if (langChanged) {
+      if (recStopHeaderBtn) {
+        recStopHeaderBtn.title = tr('Остановить запись экрана и сохранить MP4', 'Stop screen recording and save MP4');
+      }
+      if (recCancelHeaderBtn) {
+        recCancelHeaderBtn.title = tr('Отменить запись без сохранения', 'Cancel recording without saving');
+      }
+      if (openAgentsBtn) {
+        openAgentsBtn.title = tr('ИИ-агенты (Antigravity и OpenCode)', 'AI Agents (Antigravity & OpenCode)');
+      }
+      if (openSettingsBtn) {
+        openSettingsBtn.title = tr('Настройки Win Island', 'Win Island Settings');
+      }
+    }
     {
       const g = controller.getCurrentGeometry();
       lastSkinTopKey = '';
@@ -5093,7 +5120,7 @@ async function bootstrap(): Promise<void> {
       const tabsChanged = nextSig !== lastTabsLayoutSig;
       lastTabsLayoutSig = nextSig;
 
-      if (isComposableTab(active) && tabsChanged) {
+      if (isComposableTab(active) && (tabsChanged || langChanged)) {
         renderTabContent(active);
         if (
           controller.getState() === 'expanded' &&
@@ -5105,6 +5132,7 @@ async function bootstrap(): Promise<void> {
         if (active === 'clipboard') refreshClipboardTabSlot();
         else if (active === 'weather') refreshWeatherTabSlot();
         else if (active === 'chat') refreshChatTabSlot();
+        else if (langChanged) renderTabContent(active);
       }
     }
   });
@@ -5141,7 +5169,10 @@ async function bootstrap(): Promise<void> {
   await listenShelfAdded((names) => {
     if (names.length > 0) {
       controller.showNotification({
-        title: names.length === 1 ? 'Файл на Полке' : `На Полке: +${names.length} файлов`,
+        title:
+          names.length === 1
+            ? tr('Файл на Полке', 'File on Shelf')
+            : tr(`На Полке: +${names.length} файлов`, `Added to Shelf: +${names.length}`),
         subtitle: names.join(', '),
         durationMs: 2600,
       });
@@ -5150,9 +5181,9 @@ async function bootstrap(): Promise<void> {
 
   await listenTimerFired((payload) => {
     controller.showNotification({
-      title: payload.is_reminder ? 'Напоминание' : 'Таймер завершён',
+      title: payload.is_reminder ? tr('Напоминание', 'Reminder') : tr('Таймер завершён', 'Timer finished'),
       subtitle: payload.label,
-      actionLabel: 'Ок',
+      actionLabel: tr('Ок', 'OK'),
       onAction: () => {},
       durationMs: 7000,
     });
@@ -5238,12 +5269,12 @@ async function bootstrap(): Promise<void> {
 
     if (config.clipboard.show_copy_notification) {
       controller.showNotification({
-        title: `Скопировано: ${payload.preview}`,
+        title: `${tr('Скопировано', 'Copied')}: ${payload.preview}`,
         subtitle:
           payload.kind === 'link'
-            ? 'Ссылка сохранена в историю'
+            ? tr('Ссылка сохранена в историю', 'Link saved to history')
             : payload.kind === 'image'
-              ? 'Изображение сохранено в буфер'
+              ? tr('Изображение сохранено в буфер', 'Image saved to clipboard')
               : undefined,
         durationMs: 1000,
       });
@@ -5254,7 +5285,7 @@ async function bootstrap(): Promise<void> {
   const updateMicAppBadge = (payload: PillIndicatorsPayload): void => {
     const nextKey =
       config.pill.show_privacy && payload.privacy.mic_active
-        ? payload.privacy.mic_apps.join(', ') || 'Микрофон'
+        ? payload.privacy.mic_apps.join(', ') || tr('Микрофон', 'Microphone')
         : '';
     if (!nextKey) {
       prevMicAppsKey = '';
@@ -5294,7 +5325,7 @@ async function bootstrap(): Promise<void> {
       refreshIdlePill();
     }
     controller.showNotification({
-      title: payload.title || 'Уведомление Windows',
+      title: payload.title || tr('Уведомление Windows', 'Windows Notification'),
       subtitle: payload.body || undefined,
       durationMs: 3800,
     });
@@ -5311,9 +5342,9 @@ async function bootstrap(): Promise<void> {
     if (payload.kind === 'photo' || payload.kind === 'file') {
       const fpath = payload.file_path;
       controller.showNotification({
-        title: payload.kind === 'photo' ? 'Фото с телефона' : 'Файл с телефона',
+        title: payload.kind === 'photo' ? tr('Фото с телефона', 'Photo from phone') : tr('Файл с телефона', 'File from phone'),
         subtitle: payload.name,
-        actionLabel: fpath ? 'Открыть' : undefined,
+        actionLabel: fpath ? tr('Открыть', 'Open') : undefined,
         onAction: fpath
           ? () => {
               controller.suppressExpand(1200);
@@ -5326,9 +5357,9 @@ async function bootstrap(): Promise<void> {
       const textVal = payload.text;
       const isLink = payload.kind === 'link';
       controller.showNotification({
-        title: isLink ? 'Ссылка с телефона' : 'Текст с телефона',
+        title: isLink ? tr('Ссылка с телефона', 'Link from phone') : tr('Текст с телефона', 'Text from phone'),
         subtitle: textVal.length > 54 ? `${textVal.slice(0, 53)}…` : textVal,
-        actionLabel: isLink ? 'Открыть' : 'Копировать',
+        actionLabel: isLink ? tr('Открыть', 'Open') : tr('Копировать', 'Copy'),
         onAction: () => {
           controller.suppressExpand(1200);
           if (isLink) {
@@ -5347,7 +5378,7 @@ async function bootstrap(): Promise<void> {
     controller.showNotification({
       title: payload.title,
       subtitle: payload.subtitle ?? undefined,
-      actionLabel: openPath ? 'Открыть' : undefined,
+      actionLabel: openPath ? tr('Открыть', 'Open') : undefined,
       onAction: openPath
         ? () => {
             controller.suppressExpand(1200);
@@ -5363,8 +5394,8 @@ async function bootstrap(): Promise<void> {
   await listenOcrResult((payload) => {
     if (!payload.text) {
       controller.showNotification({
-        title: 'Текст не распознан',
-        subtitle: 'Попробуйте выделить более чёткую область',
+        title: tr('Текст не распознан', 'No text recognized'),
+        subtitle: tr('Попробуйте выделить более чёткую область', 'Try selecting a clearer region'),
         durationMs: 2600,
       });
       return;
@@ -5374,9 +5405,9 @@ async function bootstrap(): Promise<void> {
     const preview = oneLine.length > 52 ? `${oneLine.slice(0, 51)}…` : oneLine;
 
     controller.showNotification({
-      title: 'Текст распознан, в буфере',
+      title: tr('Текст распознан, в буфере', 'Text recognized & copied'),
       subtitle: preview,
-      actionLabel: 'Перевести',
+      actionLabel: tr('Перевести', 'Translate'),
       onAction: () => {
         if (textToolsUi.text && textToolsUi.text !== recognized) {
           pushTextUndoSnapshot(textToolsUi.text);
@@ -5401,16 +5432,16 @@ async function bootstrap(): Promise<void> {
   await listenQrResult((payload) => {
     if (!payload.text) {
       controller.showNotification({
-        title: 'QR-код не найден',
-        subtitle: 'Выделите область вокруг кода плотнее',
+        title: tr('QR-код не найден', 'QR code not found'),
+        subtitle: tr('Выделите область вокруг кода плотнее', 'Select a tighter region around the QR code'),
         durationMs: 2600,
       });
       return;
     }
     controller.showNotification({
-      title: 'QR-код прочитан, в буфере',
+      title: tr('QR-код прочитан, в буфере', 'QR code read & copied'),
       subtitle: payload.text,
-      actionLabel: payload.is_url ? 'Открыть' : undefined,
+      actionLabel: payload.is_url ? tr('Открыть', 'Open') : undefined,
       onAction: payload.is_url
         ? () => {
             controller.suppressExpand(1200);
@@ -5425,7 +5456,7 @@ async function bootstrap(): Promise<void> {
 
   await listenColorPicked((payload) => {
     controller.showNotification({
-      title: `Цвет скопирован: ${payload.hex}`,
+      title: `${tr('Цвет скопирован', 'Color copied')}: ${payload.hex}`,
       subtitle: payload.rgb,
       durationMs: 3200,
     });
@@ -5464,7 +5495,10 @@ async function bootstrap(): Promise<void> {
   await listenShortcutsAdded((names) => {
     if (names.length > 0) {
       controller.showNotification({
-        title: names.length === 1 ? 'Ярлык добавлен' : `Добавлено ярлыков: ${names.length}`,
+        title:
+          names.length === 1
+            ? tr('Ярлык добавлен', 'Shortcut added')
+            : tr(`Добавлено ярлыков: ${names.length}`, `Shortcuts added: ${names.length}`),
         subtitle: names.join(', '),
         durationMs: 2600,
       });
@@ -5512,7 +5546,7 @@ async function bootstrap(): Promise<void> {
 
   await listenAgentToast((ev) => {
     controller.showNotification({
-      title: ev.state === 'error' ? `${ev.label}: ошибка` : `${ev.label}: готово`,
+      title: ev.state === 'error' ? `${ev.label}: ${tr('ошибка', 'error')}` : `${ev.label}: ${tr('готово', 'done')}`,
       subtitle: ev.detail,
       durationMs: 2800,
     });
@@ -5524,7 +5558,7 @@ async function bootstrap(): Promise<void> {
         ? `${payload.converted.slice(0, 45)}…`
         : payload.converted;
     controller.showNotification({
-      title: 'Раскладка исправлена',
+      title: tr('Раскладка исправлена', 'Layout fixed'),
       subtitle: preview,
       durationMs: 1100,
     });

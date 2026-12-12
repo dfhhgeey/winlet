@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getDefaultAppLanguage } from './i18n';
 import type {
   AgentDecisionItem,
   AgentsSnapshotPayload,
@@ -87,6 +88,7 @@ export const DEFAULT_TABS_CONFIG: TabsConfig = {
 
 // Дефолтная конфигурация для отладки вне Tauri
 export const DEFAULT_CONFIG: AppConfig = {
+  language: getDefaultAppLanguage(),
   expand_delay_ms: 120,
   collapse_delay_ms: 400,
   animation_speed: 1.0,

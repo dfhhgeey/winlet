@@ -1,4 +1,5 @@
 mod core;
+mod i18n;
 mod modules;
 mod settings;
 

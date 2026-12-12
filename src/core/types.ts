@@ -207,6 +207,7 @@ export interface ColorPickedEvent {
 }
 
 export interface GeneralSettingsUpdate {
+  language?: 'ru' | 'en' | string;
   theme?: string;
   accent_color?: string;
   expand_delay_ms?: number;
@@ -229,6 +230,7 @@ export interface GeneralSettingsUpdate {
 
 // Конфигурация приложения, получаемая из Rust
 export interface AppConfig {
+  language?: 'ru' | 'en' | string;
   expand_delay_ms: number;
   collapse_delay_ms: number;
   animation_speed: number;

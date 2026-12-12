@@ -17,25 +17,38 @@ use windows::Win32::{
 /// Состояние иконки трея и ручного скрытия острова
 #[derive(Default)]
 pub struct TrayState {
+    pub settings_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     pub toggle_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+    pub quit_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     pub island_hidden: AtomicBool,
 }
 
 /// Создаёт иконку Win Island в системном трее с пунктами «Настройки», «Скрыть остров», «Выход»
 pub fn setup_tray(app: &AppHandle) -> Result<(), String> {
-    let settings_item = MenuItem::with_id(app, "tray_settings", "Настройки", true, None::<&str>)
+    let en = crate::i18n::app_is_en(app);
+    let settings_label = if en { "Settings" } else { "Настройки" };
+    let toggle_label = if en { "Hide island" } else { "Скрыть остров" };
+    let quit_label = if en { "Quit" } else { "Выход" };
+
+    let settings_item = MenuItem::with_id(app, "tray_settings", settings_label, true, None::<&str>)
         .map_err(|e| format!("Tray menu item error: {e}"))?;
     let toggle_item =
-        MenuItem::with_id(app, "tray_toggle", "Скрыть остров", true, None::<&str>)
+        MenuItem::with_id(app, "tray_toggle", toggle_label, true, None::<&str>)
             .map_err(|e| format!("Tray menu item error: {e}"))?;
     let sep = PredefinedMenuItem::separator(app)
         .map_err(|e| format!("Tray separator error: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "tray_quit", "Выход", true, None::<&str>)
+    let quit_item = MenuItem::with_id(app, "tray_quit", quit_label, true, None::<&str>)
         .map_err(|e| format!("Tray menu item error: {e}"))?;
 
     if let Some(state) = app.try_state::<TrayState>() {
+        if let Ok(mut guard) = state.settings_item.lock() {
+            *guard = Some(settings_item.clone());
+        }
         if let Ok(mut guard) = state.toggle_item.lock() {
             *guard = Some(toggle_item.clone());
+        }
+        if let Ok(mut guard) = state.quit_item.lock() {
+            *guard = Some(quit_item.clone());
         }
     }
 
@@ -97,6 +110,41 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Обновляет текст пунктов меню трея и заголовок окна настроек при смене языка
+pub fn refresh_tray_language(app: &AppHandle) {
+    let en = crate::i18n::app_is_en(app);
+    if let Some(state) = app.try_state::<TrayState>() {
+        let hidden = state.island_hidden.load(Ordering::Relaxed);
+        if let Ok(guard) = state.settings_item.lock() {
+            if let Some(ref item) = *guard {
+                let _ = item.set_text(if en { "Settings" } else { "Настройки" });
+            }
+        }
+        if let Ok(guard) = state.toggle_item.lock() {
+            if let Some(ref item) = *guard {
+                let _ = item.set_text(match (en, hidden) {
+                    (true, true) => "Show island",
+                    (true, false) => "Hide island",
+                    (false, true) => "Показать остров",
+                    (false, false) => "Скрыть остров",
+                });
+            }
+        }
+        if let Ok(guard) = state.quit_item.lock() {
+            if let Some(ref item) = *guard {
+                let _ = item.set_text(if en { "Quit" } else { "Выход" });
+            }
+        }
+    }
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.set_title(if en {
+            "Settings — Win Island"
+        } else {
+            "Настройки — Win Island"
+        });
+    }
+}
+
 /// Возвращает true, если остров сейчас скрыт пользователем (через трей или хоткей)
 pub fn is_island_hidden(app: &AppHandle) -> bool {
     app.try_state::<TrayState>()
@@ -106,6 +154,7 @@ pub fn is_island_hidden(app: &AppHandle) -> bool {
 
 /// Переключает видимость острова через Win32 ShowWindow (не ломая tao WindowFlags::VISIBLE)
 pub fn toggle_island_visibility(app: &AppHandle) -> bool {
+    let en = crate::i18n::app_is_en(app);
     let next_hidden = app
         .try_state::<TrayState>()
         .map(|s| {
@@ -114,10 +163,11 @@ pub fn toggle_island_visibility(app: &AppHandle) -> bool {
             s.island_hidden.store(next, Ordering::Relaxed);
             if let Ok(guard) = s.toggle_item.lock() {
                 if let Some(ref item) = *guard {
-                    let _ = item.set_text(if next {
-                        "Показать остров"
-                    } else {
-                        "Скрыть остров"
+                    let _ = item.set_text(match (en, next) {
+                        (true, true) => "Show island",
+                        (true, false) => "Hide island",
+                        (false, true) => "Показать остров",
+                        (false, false) => "Скрыть остров",
                     });
                 }
             }
@@ -177,12 +227,17 @@ pub async fn open_settings_window_inner(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
+    let en = crate::i18n::app_is_en(&app);
     let win = WebviewWindowBuilder::new(
         &app,
         "settings",
         WebviewUrl::App("index.html?mode=settings".into()),
     )
-    .title("Настройки — Win Island")
+    .title(if en {
+        "Settings — Win Island"
+    } else {
+        "Настройки — Win Island"
+    })
     .inner_size(840.0, 620.0)
     .min_inner_size(680.0, 480.0)
     .resizable(true)
@@ -193,7 +248,13 @@ pub async fn open_settings_window_inner(app: AppHandle) -> Result<(), String> {
     .center()
     .background_color(Color(13, 15, 22, 255))
     .build()
-    .map_err(|e| format!("Не удалось открыть окно настроек: {e}"))?;
+    .map_err(|e| {
+        if en {
+            format!("Failed to open settings window: {e}")
+        } else {
+            format!("Не удалось открыть окно настроек: {e}")
+        }
+    })?;
 
     let _ = win.set_focus();
     Ok(())

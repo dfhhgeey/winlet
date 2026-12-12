@@ -1,3 +1,5 @@
+import { tr } from './i18n';
+
 /**
  * Скины «жильцов» пилюли (Этапы 20–21): 13 полностью оригинальных векторных персонажей + классика.
  * Житель располагается строго слева с краю пилюли (Idle), его глаза плавно следят за курсором
@@ -36,105 +38,113 @@ export interface RgbColor {
 }
 
 /** Готовые пресеты цветов для окрашивания жильца пилюли */
-export const SKIN_COLOR_PRESETS: Array<{ label: string; hex: string }> = [
-  { label: 'Белый', hex: '#f8fafc' },
-  { label: 'Золотой', hex: '#fbbf24' },
-  { label: 'Оранжевый', hex: '#fb923c' },
-  { label: 'Коралл', hex: '#fb7185' },
-  { label: 'Розовый', hex: '#f472b6' },
-  { label: 'Сиреневый', hex: '#a78bfa' },
-  { label: 'Голубой', hex: '#60a5fa' },
-  { label: 'Бирюзовый', hex: '#22d3ee' },
-  { label: 'Изумрудный', hex: '#34d399' },
-  { label: 'Лаймовый', hex: '#a3e635' },
-];
+export function getSkinColorPresets(): Array<{ label: string; hex: string }> {
+  return [
+    { label: tr('Белый', 'White'), hex: '#f8fafc' },
+    { label: tr('Золотой', 'Gold'), hex: '#fbbf24' },
+    { label: tr('Оранжевый', 'Orange'), hex: '#fb923c' },
+    { label: tr('Коралл', 'Coral'), hex: '#fb7185' },
+    { label: tr('Розовый', 'Pink'), hex: '#f472b6' },
+    { label: tr('Сиреневый', 'Violet'), hex: '#a78bfa' },
+    { label: tr('Голубой', 'Sky Blue'), hex: '#60a5fa' },
+    { label: tr('Бирюзовый', 'Cyan'), hex: '#22d3ee' },
+    { label: tr('Изумрудный', 'Emerald'), hex: '#34d399' },
+    { label: tr('Лаймовый', 'Lime'), hex: '#a3e635' },
+  ];
+}
 
-export const PILL_SKINS: PillSkinDef[] = [
-  {
-    id: 'none',
-    name: 'Классика',
-    subtitle: 'Чистая пилюля без жильца',
-    accent: '#94a3b8',
-  },
-  {
-    id: 'eyes',
-    name: 'Глазки',
-    subtitle: 'Живой взгляд прямо в пилюле',
-    accent: '#f8fafc',
-  },
-  {
-    id: 'spark',
-    name: 'Искорка',
-    subtitle: 'Сфера, меняет цвет от настроения',
-    accent: '#fb923c',
-  },
-  {
-    id: 'pixel',
-    name: 'Пиксель',
-    subtitle: '8-битный герой, следит за курсором',
-    accent: '#f97316',
-  },
-  {
-    id: 'cat',
-    name: 'Ночной котик',
-    subtitle: 'Ушки, усы и золотые глаза',
-    accent: '#fbbf24',
-  },
-  {
-    id: 'snowman',
-    name: 'Снеговичок',
-    subtitle: 'Ведёрко, шарфик и морковка',
-    accent: '#38bdf8',
-  },
-  {
-    id: 'stickman',
-    name: 'Человечек',
-    subtitle: 'Контурный герой, танцует под трек',
-    accent: '#fca5a5',
-  },
-  {
-    id: 'pendulum',
-    name: 'Маятник',
-    subtitle: 'Кинетические шарики с глазками',
-    accent: '#a78bfa',
-  },
-  {
-    id: 'lava',
-    name: 'Лава-лампа',
-    subtitle: 'Плавные капли по настроению',
-    accent: '#f43f5e',
-  },
-  {
-    id: 'pulse',
-    name: 'Кардио',
-    subtitle: 'Живой пульс ЭКГ и сердечко',
-    accent: '#34d399',
-  },
-  {
-    id: 'ghost',
-    name: 'Огонёк Люмен',
-    subtitle: 'Светящийся дух пилюли',
-    accent: '#38bdf8',
-  },
-  {
-    id: 'bot',
-    name: 'Робот Байт',
-    subtitle: 'Антеннка и OLED-визор',
-    accent: '#34d399',
-  },
-  {
-    id: 'fox',
-    name: 'Кибер-лисёнок',
-    subtitle: 'Рыжие ушки и изумрудный взгляд',
-    accent: '#fb923c',
-  },
-  {
-    id: 'axolotl',
-    name: 'Аксолотль Луна',
-    subtitle: 'Пушистые веточки и улыбка',
-    accent: '#f472b6',
-  },
-];
+export const SKIN_COLOR_PRESETS = getSkinColorPresets();
+
+export function getPillSkins(): PillSkinDef[] {
+  return [
+    {
+      id: 'none',
+      name: tr('Классика', 'Classic'),
+      subtitle: tr('Чистая пилюля без жильца', 'Clean pill with no dweller'),
+      accent: '#94a3b8',
+    },
+    {
+      id: 'eyes',
+      name: tr('Глазки', 'Eyes'),
+      subtitle: tr('Живой взгляд прямо в пилюле', 'Lively eyes watching inside the pill'),
+      accent: '#f8fafc',
+    },
+    {
+      id: 'spark',
+      name: tr('Искорка', 'Spark'),
+      subtitle: tr('Сфера, меняет цвет от настроения', 'Mood-reactive glowing orb'),
+      accent: '#fb923c',
+    },
+    {
+      id: 'pixel',
+      name: tr('Пиксель', 'Pixel'),
+      subtitle: tr('8-битный герой, следит за курсором', '8-bit buddy tracking your cursor'),
+      accent: '#f97316',
+    },
+    {
+      id: 'cat',
+      name: tr('Ночной котик', 'Night Kitty'),
+      subtitle: tr('Ушки, усы и золотые глаза', 'Ears, whiskers, and golden eyes'),
+      accent: '#fbbf24',
+    },
+    {
+      id: 'snowman',
+      name: tr('Снеговичок', 'Snowman'),
+      subtitle: tr('Ведёрко, шарфик и морковка', 'Bucket hat, scarf, and carrot nose'),
+      accent: '#38bdf8',
+    },
+    {
+      id: 'stickman',
+      name: tr('Человечек', 'Stickman'),
+      subtitle: tr('Контурный герой, танцует под трек', 'Minimal buddy dancing to your music'),
+      accent: '#fca5a5',
+    },
+    {
+      id: 'pendulum',
+      name: tr('Маятник', 'Pendulum'),
+      subtitle: tr('Кинетические шарики с глазками', 'Kinetic cradle spheres with eyes'),
+      accent: '#a78bfa',
+    },
+    {
+      id: 'lava',
+      name: tr('Лава-лампа', 'Lava Lamp'),
+      subtitle: tr('Плавные капли по настроению', 'Floating mood-reactive blobs'),
+      accent: '#f43f5e',
+    },
+    {
+      id: 'pulse',
+      name: tr('Кардио', 'Cardio'),
+      subtitle: tr('Живой пульс ЭКГ и сердечко', 'Live ECG waveform and heart'),
+      accent: '#34d399',
+    },
+    {
+      id: 'ghost',
+      name: tr('Огонёк Люмен', 'Lumen Wisp'),
+      subtitle: tr('Светящийся дух пилюли', 'Glowing little pill spirit'),
+      accent: '#38bdf8',
+    },
+    {
+      id: 'bot',
+      name: tr('Робот Байт', 'Byte Bot'),
+      subtitle: tr('Антеннка и OLED-визор', 'Antenna and OLED visor'),
+      accent: '#34d399',
+    },
+    {
+      id: 'fox',
+      name: tr('Кибер-лисёнок', 'Cyber Fox'),
+      subtitle: tr('Рыжие ушки и изумрудный взгляд', 'Amber ears and emerald gaze'),
+      accent: '#fb923c',
+    },
+    {
+      id: 'axolotl',
+      name: tr('Аксолотль Луна', 'Luna Axolotl'),
+      subtitle: tr('Пушистые веточки и улыбка', 'Fluffy gills and sweet smile'),
+      accent: '#f472b6',
+    },
+  ];
+}
+
+export const PILL_SKINS = getPillSkins();
 
 export function normalizePillSkin(raw: string | undefined): PillSkinId {
   switch (raw) {

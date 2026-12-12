@@ -1,3 +1,4 @@
+import { tr } from '../../core/i18n';
 import {
   renderSkinAvatarSvg,
   type PillSkinId,
@@ -32,10 +33,10 @@ export function formatCompactSpeed(bps: number): string {
 export function formatFullSpeed(bps: number): string {
   const kbps = bps / 1024;
   if (kbps < 1024) {
-    return `${Math.round(kbps)} КБ/с`;
+    return `${Math.round(kbps)} ${tr('КБ/с', 'KB/s')}`;
   }
   const mbps = kbps / 1024;
-  return `${mbps.toFixed(1)} МБ/с`;
+  return `${mbps.toFixed(1)} ${tr('МБ/с', 'MB/s')}`;
 }
 
 function escapeHtml(text: string): string {
@@ -94,11 +95,13 @@ export function renderIdlePill(
     const { mic_active, mic_apps, cam_active, cam_apps } = indicators.privacy;
     if (mic_active || cam_active) {
       const micText = mic_active && micAppLabel ? micAppLabel : '';
+      const micTitle = `${tr('Микрофон', 'Microphone')}: ${escapeHtml(mic_apps.join(', ') || tr('занят', 'in use'))}`;
+      const camTitle = `${tr('Камера', 'Camera')}: ${escapeHtml(cam_apps.join(', ') || tr('занята', 'in use'))}`;
       const micHtml = mic_active
-        ? `<span class="pill-privacy-dot is-mic${micText ? ' is-named' : ''}" title="Микрофон: ${escapeHtml(mic_apps.join(', ') || 'занят')}">${icons.mic(11)}${micText ? `<span class="pill-privacy-name">${escapeHtml(micText)}</span>` : ''}</span>`
+        ? `<span class="pill-privacy-dot is-mic${micText ? ' is-named' : ''}" title="${micTitle}">${icons.mic(11)}${micText ? `<span class="pill-privacy-name">${escapeHtml(micText)}</span>` : ''}</span>`
         : '';
       const camHtml = cam_active
-        ? `<span class="pill-privacy-dot is-cam" title="Камера: ${escapeHtml(cam_apps.join(', ') || 'занята')}">${icons.camera(11)}</span>`
+        ? `<span class="pill-privacy-dot is-cam" title="${camTitle}">${icons.camera(11)}</span>`
         : '';
       centerItems.push(`<span class="idle-pill-group is-privacy">${micHtml}${camHtml}</span>`);
     }
@@ -107,7 +110,7 @@ export function renderIdlePill(
   // 0.1. Индикатор активной записи экрана в пилюле
   if (recording?.recording) {
     centerItems.push(`
-      <span class="idle-pill-group is-recording" title="Идёт запись экрана (${recording.width}×${recording.height})">
+      <span class="idle-pill-group is-recording" title="${tr('Идёт запись экрана', 'Screen recording')} (${recording.width}×${recording.height})">
         <span class="rec-live-dot"></span>
         <span class="idle-metric-val">${formatRecDuration(recording.elapsed_sec)}</span>
       </span>
@@ -117,9 +120,9 @@ export function renderIdlePill(
   // 0.2. Короткий индикатор «Скопировано» в пилюле
   if (pill.show_copied_badge && copiedBadgeActive) {
     centerItems.push(`
-      <span class="idle-pill-group is-copied" title="Скопировано в буфер обмена">
+      <span class="idle-pill-group is-copied" title="${tr('Скопировано в буфер обмена', 'Copied to clipboard')}">
         ${icons.check(12)}
-        <span class="idle-metric-val">Скопировано</span>
+        <span class="idle-metric-val">${tr('Скопировано', 'Copied')}</span>
       </span>
     `);
   }
@@ -150,7 +153,7 @@ export function renderIdlePill(
       `);
     } else {
       const dlText =
-        dl.speed_bps > 1024 ? `${formatCompactSpeed(dl.speed_bps)}/с` : formatCompactBytes(dl.downloaded_bytes);
+        dl.speed_bps > 1024 ? `${formatCompactSpeed(dl.speed_bps)}${tr('/с', '/s')}` : formatCompactBytes(dl.downloaded_bytes);
       centerItems.push(`
         <span class="idle-pill-group is-download" title="${escapeHtml(dlTooltip)}">
           ${icons.download(12)}
@@ -182,12 +185,12 @@ export function renderIdlePill(
               : 'OBS';
       const obsTitle =
         st === 'streaming'
-          ? 'OBS Studio: идёт прямой эфир'
+          ? tr('OBS Studio: идёт прямой эфир', 'OBS Studio: live streaming')
           : st === 'recording'
-            ? 'OBS Studio: идёт запись'
+            ? tr('OBS Studio: идёт запись', 'OBS Studio: recording')
             : st === 'replay'
-              ? 'OBS Studio: активен буфер повтора'
-              : 'OBS Studio запущен';
+              ? tr('OBS Studio: активен буфер повтора', 'OBS Studio: replay buffer active')
+              : tr('OBS Studio запущен', 'OBS Studio running');
       centerItems.push(`
         <span class="idle-pill-group is-obs ${obsCls}" title="${obsTitle}">
           ${st === 'streaming' || st === 'recording' ? '<span class="rec-live-dot"></span>' : icons.radio(11)}
@@ -234,7 +237,7 @@ export function renderIdlePill(
   // 0.45. Счётчик непрочитанных уведомлений Windows
   if (pill.show_win_notifications && unreadWinNotifs > 0) {
     centerItems.push(`
-      <span class="idle-pill-group is-win-notif" title="Новые уведомления Windows: ${unreadWinNotifs}">
+      <span class="idle-pill-group is-win-notif" title="${tr('Новые уведомления Windows', 'Unread Windows notifications')}: ${unreadWinNotifs}">
         ${icons.bell(12)}
         <span class="idle-metric-val">${unreadWinNotifs}</span>
       </span>
@@ -320,7 +323,7 @@ export function renderIdlePill(
         : '';
     const batteryIcon = charging ? icons.batteryCharging(14) : icons.battery(14);
     centerItems.push(`
-      <span class="idle-pill-group ${stateClass}" title="${charging ? 'Заряжается' : 'От батареи'}: ${percent}%">
+      <span class="idle-pill-group ${stateClass}" title="${charging ? tr('Заряжается', 'Charging') : tr('От батареи', 'On battery')}: ${percent}%">
         ${batteryIcon}
         <span class="idle-metric-val">${percent}%</span>
       </span>
@@ -346,7 +349,7 @@ export function renderIdlePill(
   // 5. Опциональная нагрузка CPU
   if (!showLiveLyric && pill.show_cpu && stats.cpu_percent !== null) {
     centerItems.push(`
-      <span class="idle-pill-group idle-metric" title="Загрузка CPU: ${stats.cpu_percent}%">
+      <span class="idle-pill-group idle-metric" title="${tr('Загрузка CPU', 'CPU usage')}: ${stats.cpu_percent}%">
         ${icons.cpu(12)}
         <span class="idle-metric-val">${stats.cpu_percent}%</span>
       </span>
@@ -357,7 +360,7 @@ export function renderIdlePill(
   if (!showLiveLyric && pill.show_ram && stats.ram_percent !== null) {
     const ramTitle =
       stats.ram_used_gb !== null && stats.ram_total_gb !== null
-        ? `RAM: ${stats.ram_used_gb} / ${stats.ram_total_gb} ГБ`
+        ? `RAM: ${stats.ram_used_gb} / ${stats.ram_total_gb} ${tr('ГБ', 'GB')}`
         : `RAM: ${stats.ram_percent}%`;
     centerItems.push(`
       <span class="idle-pill-group idle-metric" title="${ramTitle}">
@@ -372,7 +375,7 @@ export function renderIdlePill(
     const down = formatCompactSpeed(stats.network.down_bps);
     const up = formatCompactSpeed(stats.network.up_bps);
     centerItems.push(`
-      <span class="idle-pill-group idle-net" title="Входящая: ${formatFullSpeed(stats.network.down_bps)}, Исходящая: ${formatFullSpeed(stats.network.up_bps)}">
+      <span class="idle-pill-group idle-net" title="${tr('Входящая', 'Down')}: ${formatFullSpeed(stats.network.down_bps)}, ${tr('Исходящая', 'Up')}: ${formatFullSpeed(stats.network.up_bps)}">
         ${icons.network(12)}
         <span class="idle-metric-val">↓${down} ↑${up}</span>
       </span>
@@ -383,7 +386,7 @@ export function renderIdlePill(
   if (pill.show_keyboard && indicators?.keyboard.layout) {
     const { layout, caps_lock } = indicators.keyboard;
     centerItems.push(`
-      <span class="idle-pill-group is-kbd" title="Раскладка: ${escapeHtml(layout)}${caps_lock ? ' · Caps Lock включён' : ''}">
+      <span class="idle-pill-group is-kbd" title="${tr('Раскладка', 'Layout')}: ${escapeHtml(layout)}${caps_lock ? tr(' · Caps Lock включён', ' · Caps Lock on') : ''}">
         <span class="pill-kbd-lang">${escapeHtml(layout)}</span>
         ${caps_lock ? '<span class="pill-kbd-caps">CAPS</span>' : ''}
       </span>
@@ -393,7 +396,7 @@ export function renderIdlePill(
   // 9. Опциональный компактный курс валюты или крипты (#30)
   if (!showLiveLyric && pill.show_currency && currencyBadge) {
     centerItems.push(`
-      <span class="idle-pill-group idle-currency" title="Курс ${escapeHtml(pill.currency_pair || 'USD/RUB')}">
+      <span class="idle-pill-group idle-currency" title="${tr('Курс', 'Rate')} ${escapeHtml(pill.currency_pair || 'USD/RUB')}">
         <span class="idle-metric-val">${escapeHtml(currencyBadge)}</span>
       </span>
     `);
@@ -449,52 +452,52 @@ export function renderPillSettingsTab(
   pill: PillWidgetsConfig,
   screenshot: ScreenshotConfig = { region_hotkey: 'Ctrl+Shift+S' },
 ): string {
-  let batteryValue = 'От сети (ПК)';
-  let batteryNote = 'Батарея не обнаружена';
+  let batteryValue = tr('От сети (ПК)', 'AC Power (PC)');
+  let batteryNote = tr('Батарея не обнаружена', 'No battery detected');
   if (!pill.show_battery) {
-    batteryValue = 'Скрыто';
-    batteryNote = 'Отключено в пилюле';
+    batteryValue = tr('Скрыто', 'Hidden');
+    batteryNote = tr('Отключено в пилюле', 'Disabled in pill');
   } else if (stats.battery?.present) {
     batteryValue = `${stats.battery.percent}%`;
-    batteryNote = stats.battery.charging ? 'Заряжается' : 'От батареи';
+    batteryNote = stats.battery.charging ? tr('Заряжается', 'Charging') : tr('От батареи', 'On battery');
   }
 
   const btCount = stats.bluetooth.length;
   const btValue = !pill.show_bluetooth
-    ? 'Скрыто'
+    ? tr('Скрыто', 'Hidden')
     : btCount > 0
       ? `${stats.bluetooth[0].percent}%`
-      : 'Нет данных';
+      : tr('Нет данных', 'No data');
   const btNote = !pill.show_bluetooth
-    ? 'Отключено в пилюле'
+    ? tr('Отключено в пилюле', 'Disabled in pill')
     : btCount > 0
       ? escapeHtml(stats.bluetooth.map((d) => `${d.name} (${d.percent}%)`).join(', '))
-      : 'Нет подключённых устройств';
+      : tr('Нет подключённых устройств', 'No connected devices');
 
   const cpuValue =
-    pill.show_cpu && stats.cpu_percent !== null ? `${stats.cpu_percent}%` : 'Выкл';
+    pill.show_cpu && stats.cpu_percent !== null ? `${stats.cpu_percent}%` : tr('Выкл', 'Off');
   const ramValue =
-    pill.show_ram && stats.ram_percent !== null ? `${stats.ram_percent}%` : 'Выкл';
+    pill.show_ram && stats.ram_percent !== null ? `${stats.ram_percent}%` : tr('Выкл', 'Off');
   const ramNote =
     pill.show_ram && stats.ram_used_gb !== null && stats.ram_total_gb !== null
-      ? `${stats.ram_used_gb} / ${stats.ram_total_gb} ГБ`
-      : 'Опциональная метрика';
+      ? `${stats.ram_used_gb} / ${stats.ram_total_gb} ${tr('ГБ', 'GB')}`
+      : tr('Опциональная метрика', 'Optional metric');
 
   const netValue =
     pill.show_network && stats.network
       ? `↓ ${formatFullSpeed(stats.network.down_bps)}`
-      : 'Выкл';
+      : tr('Выкл', 'Off');
   const netNote =
     pill.show_network && stats.network
       ? `↑ ${formatFullSpeed(stats.network.up_bps)}`
-      : 'Включите ниже для замера';
+      : tr('Включите ниже для замера', 'Enable below to monitor');
 
   const toggles: Array<{ key: keyof Omit<PillWidgetsConfig, 'metrics_interval_ms' | 'currency_pair'>; label: string }> = [
-    { key: 'show_battery', label: 'Батарея' },
+    { key: 'show_battery', label: tr('Батарея', 'Battery') },
     { key: 'show_bluetooth', label: 'Bluetooth' },
     { key: 'show_cpu', label: 'CPU' },
     { key: 'show_ram', label: 'RAM' },
-    { key: 'show_network', label: 'Сеть' },
+    { key: 'show_network', label: tr('Сеть', 'Network') },
   ];
 
   const togglesHtml = toggles
@@ -515,14 +518,14 @@ export function renderPillSettingsTab(
     <div class="tab-panel tab-pill-settings" data-tab="pill">
       <div class="pill-tab-header">
         <div>
-          <h3 class="pill-tab-title">Системные метрики и настройка пилюли</h3>
-          <p class="pill-tab-sub">Выбирайте, какие индикаторы показывать в свёрнутой пилюле. Выключенные метрики не опрашивают систему.</p>
+          <h3 class="pill-tab-title">${tr('Системные метрики и настройка пилюли', 'System metrics & pill settings')}</h3>
+          <p class="pill-tab-sub">${tr('Выбирайте, какие индикаторы показывать в свёрнутой пилюле. Выключенные метрики не опрашивают систему.', 'Choose which indicators appear in the collapsed pill. Disabled metrics do not poll the system.')}</p>
         </div>
       </div>
 
       <div class="stage-grid">
         <div class="stage-card">
-          <div class="stage-card-title">Питание</div>
+          <div class="stage-card-title">${tr('Питание', 'Power')}</div>
           <div class="stage-card-value">${batteryValue}</div>
           <div class="stage-card-note">${batteryNote}</div>
         </div>
@@ -537,19 +540,19 @@ export function renderPillSettingsTab(
           <div class="stage-card-note">${ramNote}</div>
         </div>
         <div class="stage-card">
-          <div class="stage-card-title">Сеть</div>
+          <div class="stage-card-title">${tr('Сеть', 'Network')}</div>
           <div class="stage-card-value">${netValue}</div>
           <div class="stage-card-note">${netNote}</div>
         </div>
       </div>
 
       <div class="pill-config-bar">
-        <span class="pill-config-label">Показывать в пилюле:</span>
+        <span class="pill-config-label">${tr('Показывать в пилюле:', 'Show in pill:')}</span>
         <div class="pill-config-toggles">${togglesHtml}</div>
       </div>
 
       <div class="pill-config-bar pill-hotkey-bar">
-        <span class="pill-config-label">Хоткей области:</span>
+        <span class="pill-config-label">${tr('Хоткей области:', 'Region hotkey:')}</span>
         <div class="pill-hotkey-controls">
           <input
             type="text"
@@ -557,7 +560,7 @@ export function renderPillSettingsTab(
             class="pill-hotkey-input"
             value="${escapeHtml(screenshot.region_hotkey)}"
             readonly
-            title="Кликните и нажмите сочетание клавиш (например Ctrl+Shift+S)"
+            title="${tr('Кликните и нажмите сочетание клавиш (например Ctrl+Shift+S)', 'Click and press a key combination (e.g. Ctrl+Shift+S)')}"
           />
           <button type="button" class="pill-toggle-btn" data-hotkey-preset="Ctrl+Shift+S">Ctrl+Shift+S</button>
           <button type="button" class="pill-toggle-btn" data-hotkey-preset="Alt+Shift+S">Alt+Shift+S</button>
