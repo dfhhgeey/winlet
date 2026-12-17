@@ -640,6 +640,15 @@ html.is-settings-window #app {
   transition: transform 70ms linear;
 }
 
+.skin-avatar-svg {
+  --skin-col: var(--skin-col-idle);
+  --skin-col2: var(--skin-col2-idle);
+}
+
+.skin-avatar-svg .skin-mood-music {
+  display: none;
+}
+
 /* Редактор цвета жильца: пресеты и RGB-код */
 .st-skin-color-box {
   margin-top: 6px;

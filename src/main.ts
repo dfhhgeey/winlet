@@ -150,11 +150,11 @@ import {
   widgetsGetSteamHub,
 } from './core/ipc';
 import {
-  buildGarlandSvgMarkup,
   buildSnowLayerMarkup,
   isWinterSeasonActive,
+  updateGarlandSvgInPlace,
 } from './core/seasonal';
-import { buildSkinTopSvgMarkup, normalizePillSkin } from './core/skins';
+import { normalizePillSkin, updateSkinTopSvgInPlace } from './core/skins';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -341,8 +341,7 @@ async function bootstrap(): Promise<void> {
   let pillLyricLine: string | null = null;
   let pillLyricsTickerId: number | null = null;
   let winterActive = isWinterSeasonActive(config.seasonal_mode);
-  let lastGarlandKey = '';
-  let lastSkinTopKey = '';
+  let lastWinterActive: boolean | null = null;
 
   let notesSaveTimer: number | null = null;
   let latestDisks: DiskInfo[] = [];
@@ -560,42 +559,20 @@ async function bootstrap(): Promise<void> {
     const skin = normalizePillSkin(config.pill_skin);
     const skinColor = config.pill_skin_color || '';
     const showTop = skin !== 'none' && (!controller || controller.getState() === 'idle');
-    if (!showTop) {
-      if (lastSkinTopKey !== 'off') {
-        lastSkinTopKey = 'off';
-        skinTopGroup.innerHTML = '';
-      }
-      return;
-    }
-    const qx = Math.round(x / 2) * 2;
-    const qw = Math.round(width / 2) * 2;
-    const qr = Math.round(radius / 2) * 2;
-    const key = `${skin}:${skinColor}:${qx}:${qw}:${qr}`;
-    if (key === lastSkinTopKey) return;
-    lastSkinTopKey = key;
-    skinTopGroup.innerHTML = buildSkinTopSvgMarkup(skin, x, y, width, radius, true, skinColor);
+    updateSkinTopSvgInPlace(skinTopGroup, skin, x, y, width, radius, showTop, skinColor);
   };
 
   const updateGarlandForFrame = (x: number, y: number, width: number, radius: number): void => {
-    if (!winterActive) {
-      if (lastGarlandKey !== 'off') {
-        lastGarlandKey = 'off';
-        garlandGroup.innerHTML = '';
-      }
-      return;
-    }
-    // Квантуем координаты до 2 px, чтобы не пересобирать SVG-узлы гирлянды лишний раз
-    const qx = Math.round(x / 2) * 2;
-    const qw = Math.round(width / 2) * 2;
-    const qr = Math.round(radius / 2) * 2;
-    const key = `${qx}:${qw}:${qr}`;
-    if (key === lastGarlandKey) return;
-    lastGarlandKey = key;
-    garlandGroup.innerHTML = buildGarlandSvgMarkup(x, y, width, radius);
+    updateGarlandSvgInPlace(garlandGroup, x, y, width, radius, winterActive);
   };
 
   const applySeasonalMode = (mode: string | undefined): void => {
-    winterActive = isWinterSeasonActive(mode);
+    const nextWinter = isWinterSeasonActive(mode);
+    if (lastWinterActive === nextWinter) {
+      return;
+    }
+    lastWinterActive = nextWinter;
+    winterActive = nextWinter;
     surfaceEl.classList.toggle('is-seasonal-winter', winterActive);
     if (winterActive) {
       if (!snowLayer.hasChildNodes()) {
@@ -603,13 +580,11 @@ async function bootstrap(): Promise<void> {
       }
       if (controller) {
         const g = controller.getCurrentGeometry();
-        lastGarlandKey = '';
         updateGarlandForFrame(g.x, g.y, g.width, g.radius);
       }
     } else {
       snowLayer.innerHTML = '';
-      lastGarlandKey = 'off';
-      garlandGroup.innerHTML = '';
+      updateGarlandSvgInPlace(garlandGroup, 0, 0, 0, 0, false);
     }
   };
 
@@ -1947,7 +1922,6 @@ async function bootstrap(): Promise<void> {
         syncSystemWidgetsTicker();
         syncPillLyricsTicker();
         const g = controller.getCurrentGeometry();
-        lastSkinTopKey = '';
         updateSkinTopForFrame(g.x, g.y, g.width, g.radius);
       },
       onExpandedSettled: () => {
@@ -5084,7 +5058,6 @@ async function bootstrap(): Promise<void> {
     }
     {
       const g = controller.getCurrentGeometry();
-      lastSkinTopKey = '';
       updateSkinTopForFrame(g.x, g.y, g.width, g.radius);
     }
     if (!updatedCfg.music_pulse) {

@@ -107,6 +107,17 @@ body {
   padding: 0 10px 0 6px;
 }
 
+.idle-view [hidden] {
+  display: none !important;
+}
+
+.idle-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .island-surface[data-state='idle'] .idle-view {
   opacity: 1;
   transform: scale(1);
@@ -6289,6 +6300,37 @@ body {
   flex-shrink: 0;
   margin-left: -1px;
   margin-right: 1px;
+}
+
+.skin-avatar-svg {
+  --skin-col: var(--skin-col-idle);
+  --skin-col2: var(--skin-col2-idle);
+}
+
+.skin-avatar-svg[data-mood='music'],
+.is-mood-music .skin-avatar-svg {
+  --skin-col: var(--skin-col-music, var(--skin-col-idle));
+  --skin-col2: var(--skin-col2-music, var(--skin-col2-idle));
+}
+
+.skin-avatar-svg[data-mood='alert'],
+.is-mood-alert .skin-avatar-svg {
+  --skin-col: var(--skin-col-alert, var(--skin-col-idle));
+  --skin-col2: var(--skin-col2-alert, var(--skin-col2-idle));
+}
+
+.skin-avatar-svg .skin-mood-music {
+  display: none;
+}
+
+.skin-avatar-svg[data-mood='music'] .skin-mood-normal,
+.is-mood-music .skin-avatar-svg .skin-mood-normal {
+  display: none;
+}
+
+.skin-avatar-svg[data-mood='music'] .skin-mood-music,
+.is-mood-music .skin-avatar-svg .skin-mood-music {
+  display: inline;
 }
 
 .idle-skin-pet.is-mood-music {
