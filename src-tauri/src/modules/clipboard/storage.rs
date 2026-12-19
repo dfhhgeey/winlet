@@ -39,12 +39,9 @@ pub struct ClipboardEntry {
     pub hash: String,
 }
 
-/// Возвращает каталог хранения истории буфера: %APPDATA%\win-island\clipboard
+/// Возвращает каталог хранения истории буфера (portable data\clipboard или %APPDATA%\win-island\clipboard)
 pub fn clipboard_dir() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("win-island")
-        .join("clipboard")
+    crate::settings::app_data_dir().join("clipboard")
 }
 
 /// Каталог с сохранёнными картинками буфера обмена

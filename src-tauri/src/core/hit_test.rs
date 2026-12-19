@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -8,8 +8,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(windows)]
 use windows::Win32::{
     Foundation::{HWND, POINT, RECT},
+    Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
-    UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, IsWindowVisible},
+    UI::WindowsAndMessaging::{
+        GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+        IsWindowVisible, IsZoomed,
+    },
 };
 
 /// Прямоугольник активной области острова в логических координатах окна (CSS px)
@@ -44,6 +48,8 @@ pub struct HitRegionState {
     pub dragging: Arc<AtomicBool>,
     /// Последние известные логические габариты пилюли в свёрнутом состоянии
     pub last_idle_size: Arc<Mutex<(f64, f64)>>,
+    /// Режим автоскрытия: 0 = always, 1 = hide_maximized, 2 = desktop_only
+    pub visibility_mode: Arc<AtomicU8>,
 }
 
 impl Default for HitRegionState {
@@ -53,7 +59,26 @@ impl Default for HitRegionState {
             gaze_enabled: Arc::new(AtomicBool::new(true)),
             dragging: Arc::new(AtomicBool::new(false)),
             last_idle_size: Arc::new(Mutex::new((226.0, 36.0))),
+            visibility_mode: Arc::new(AtomicU8::new(0)),
         }
+    }
+}
+
+pub fn parse_visibility_mode(raw: &str) -> u8 {
+    match raw {
+        "hide_maximized" => 1,
+        "desktop_only" => 2,
+        _ => 0,
+    }
+}
+
+pub fn set_visibility_mode_for_app(app: &AppHandle, mode: &str) {
+    let code = parse_visibility_mode(mode);
+    if let Some(state) = app.try_state::<HitRegionState>() {
+        state.visibility_mode.store(code, Ordering::Relaxed);
+    }
+    if code == 0 {
+        crate::core::tray::set_island_auto_hidden(app, false);
     }
 }
 
@@ -113,12 +138,13 @@ pub fn update_hit_region(
 /// переключает click-through (set_ignore_cursor_events), уведомляет фронтенд о входе/выходе
 /// и передаёт квантованный вектор взгляда жильца без лишних Win32-вызовов и нагрузки в покое
 pub fn start_cursor_tracker(app: AppHandle) {
-    let (region_arc, gaze_arc, dragging_arc) = {
+    let (region_arc, gaze_arc, dragging_arc, vis_mode_arc) = {
         let state = app.state::<HitRegionState>();
         (
             Arc::clone(&state.region),
             Arc::clone(&state.gaze_enabled),
             Arc::clone(&state.dragging),
+            Arc::clone(&state.visibility_mode),
         )
     };
 
@@ -127,6 +153,7 @@ pub fn start_cursor_tracker(app: AppHandle) {
         let mut last_gaze_q: (i32, i32) = (0, 0);
         let mut last_gaze_emit = Instant::now();
         let mut was_outside_mouse_down = false;
+        let mut last_vis_check = Instant::now() - Duration::from_secs(1);
 
         loop {
             let Some(window) = app.get_webview_window("island") else {
@@ -137,6 +164,14 @@ pub fn start_cursor_tracker(app: AppHandle) {
                 was_outside_mouse_down = false;
                 thread::sleep(Duration::from_millis(25));
                 continue;
+            }
+
+            let vmode = vis_mode_arc.load(Ordering::Relaxed);
+            if vmode != 0 && last_vis_check.elapsed() >= Duration::from_millis(160) {
+                last_vis_check = Instant::now();
+                if let Some(should_hide) = eval_auto_hide_state(&window, vmode) {
+                    crate::core::tray::set_island_auto_hidden(&app, should_hide);
+                }
             }
 
             if !is_window_visible(&window) {
@@ -229,6 +264,78 @@ struct CursorSample {
     near_top: bool,
     rel_x: f64,
     rel_y: f64,
+}
+
+#[cfg(windows)]
+fn eval_auto_hide_state(island: &tauri::WebviewWindow, mode: u8) -> Option<bool> {
+    if mode == 0 {
+        return Some(false);
+    }
+    let fg = unsafe { GetForegroundWindow() };
+    if fg.0 as isize == 0 {
+        return Some(false);
+    }
+    let mut pid: u32 = 0;
+    unsafe {
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+    }
+    if pid == std::process::id() {
+        return None;
+    }
+
+    let mut class_buf = [0u16; 64];
+    let len = unsafe { GetClassNameW(fg, &mut class_buf) };
+    if len > 0 {
+        let cls = String::from_utf16_lossy(&class_buf[..len as usize]);
+        if matches!(
+            cls.as_str(),
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "NotifyIconOverflowWindow"
+        ) {
+            return Some(false);
+        }
+    }
+
+    let island_hwnd = HWND(island.hwnd().ok()?.0 as *mut core::ffi::c_void);
+    let fg_mon = unsafe { MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) };
+    let isl_mon = unsafe { MonitorFromWindow(island_hwnd, MONITOR_DEFAULTTONEAREST) };
+    if fg_mon != isl_mon {
+        return Some(false);
+    }
+
+    if mode == 2 {
+        return Some(true);
+    }
+
+    if unsafe { IsZoomed(fg).as_bool() } {
+        return Some(true);
+    }
+
+    let mut mi = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let mut rc = RECT::default();
+    if unsafe { GetMonitorInfoW(fg_mon, &mut mi).as_bool() && GetWindowRect(fg, &mut rc).is_ok() } {
+        let m = mi.rcMonitor;
+        if rc.left <= m.left + 2
+            && rc.right >= m.right - 2
+            && rc.top <= m.top + 2
+            && rc.bottom >= m.bottom - 2
+        {
+            return Some(true);
+        }
+    }
+
+    Some(false)
+}
+
+#[cfg(not(windows))]
+fn eval_auto_hide_state(_island: &tauri::WebviewWindow, _mode: u8) -> Option<bool> {
+    Some(false)
 }
 
 #[cfg(windows)]

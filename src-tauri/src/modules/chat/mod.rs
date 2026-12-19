@@ -75,10 +75,11 @@ pub struct ChatState {
     pub(crate) inner: Mutex<ChatInner>,
 }
 
-/// Возвращает выделенную папку профиля WebView2 для сохранения сессий и логинов чата
+pub const CALENDAR_PROVIDER_ID: &str = "google-calendar";
+
+/// Возвращает выделенную папку профиля WebView2 для сохранения сессий и логинов чата/календаря
 fn chat_webview_profile_dir() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join("win-island").join("chat-webview")
+    crate::settings::app_data_dir().join("chat-webview")
 }
 
 fn provider_window_label(provider_id: &str) -> String {
@@ -98,6 +99,18 @@ fn provider_window_label(provider_id: &str) -> String {
 fn find_provider_config(app: &AppHandle, provider_id: &str) -> Option<ChatProviderConfig> {
     let cfg = app.try_state::<Mutex<AppConfig>>()?;
     let guard = cfg.lock().ok()?;
+    if provider_id == CALENDAR_PROVIDER_ID {
+        let url = if guard.calendar_url.trim().is_empty() {
+            crate::settings::default_calendar_url()
+        } else {
+            guard.calendar_url.trim().to_string()
+        };
+        return Some(ChatProviderConfig {
+            id: CALENDAR_PROVIDER_ID.to_string(),
+            name: "Google Calendar".to_string(),
+            url,
+        });
+    }
     guard
         .chat
         .providers
@@ -638,6 +651,28 @@ pub async fn hide_chat_webviews(app: AppHandle) -> Result<(), String> {
     let _ = app.run_on_main_thread(move || {
         hide_all_chat_webviews_sync(&app_clone);
     });
+    Ok(())
+}
+
+/// Tauri-команда: перейти по указанному URL внутри уже открытого встроенного webview (например, смена вида календаря)
+#[tauri::command]
+pub async fn navigate_chat_webview(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    provider_id: String,
+    url: String,
+) -> Result<(), String> {
+    let parsed = Url::parse(url.trim()).map_err(|e| format!("Invalid URL: {e}"))?;
+    let label = provider_window_label(&provider_id);
+    if let Some(win) = app.get_webview_window(&label) {
+        if let Ok(mut g) = state.inner.lock() {
+            if let Some(rt) = g.providers.get_mut(&provider_id) {
+                rt.current_url = url.trim().to_string();
+            }
+        }
+        win.navigate(parsed)
+            .map_err(|e| format!("Failed to navigate webview: {e}"))?;
+    }
     Ok(())
 }
 

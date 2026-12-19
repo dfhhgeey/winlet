@@ -10,6 +10,7 @@ export type BuiltinTabId =
   | 'text'
   | 'shelf'
   | 'notes'
+  | 'calendar'
   | 'control'
   | 'phone'
   | 'agents';
@@ -121,6 +122,12 @@ export interface ChatProviderConfig {
 }
 
 export const GEMINI_API_PROVIDER_ID = 'gemini-api';
+export const CALENDAR_PROVIDER_ID = 'google-calendar';
+
+export interface StorageInfo {
+  path: string;
+  portable: boolean;
+}
 
 export interface GeminiImageAttachment {
   mime_type: string;
@@ -209,6 +216,8 @@ export interface ColorPickedEvent {
 export interface GeneralSettingsUpdate {
   language?: 'ru' | 'en' | string;
   expand_mode?: 'hover' | 'click' | string;
+  visibility_mode?: 'always' | 'hide_maximized' | 'desktop_only' | string;
+  calendar_url?: string;
   theme?: string;
   accent_color?: string;
   expand_delay_ms?: number;
@@ -233,6 +242,8 @@ export interface GeneralSettingsUpdate {
 export interface AppConfig {
   language?: 'ru' | 'en' | string;
   expand_mode?: 'hover' | 'click' | string;
+  visibility_mode?: 'always' | 'hide_maximized' | 'desktop_only' | string;
+  calendar_url?: string;
   expand_delay_ms: number;
   collapse_delay_ms: number;
   animation_speed: number;

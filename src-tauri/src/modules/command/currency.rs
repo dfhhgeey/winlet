@@ -28,10 +28,7 @@ pub struct CurrencyRatesState {
 }
 
 fn fx_cache_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("win-island")
-        .join("fx_cache.json")
+    crate::settings::app_data_dir().join("fx_cache.json")
 }
 
 fn now_secs() -> u64 {

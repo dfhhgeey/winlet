@@ -3,7 +3,7 @@ pub mod autostart;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Элемент ряда ярлыков приложений на вкладке «Главная»
@@ -249,6 +249,84 @@ fn default_expand_mode() -> String {
     "hover".to_string()
 }
 
+fn default_visibility_mode() -> String {
+    "always".to_string()
+}
+
+pub fn default_calendar_url() -> String {
+    "https://calendar.google.com/calendar/u/0/r".to_string()
+}
+
+static APP_DATA_INFO: OnceLock<(PathBuf, bool)> = OnceLock::new();
+
+fn resolve_app_data_info() -> (PathBuf, bool) {
+    let has_cli_portable = std::env::args().any(|a| a.eq_ignore_ascii_case("--portable"));
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let has_marker = exe_dir.join("portable").exists()
+                || exe_dir.join("portable.txt").exists()
+                || exe_dir.join("data").is_dir();
+            let has_direct_cfg = exe_dir.join("config.json").is_file();
+
+            if has_cli_portable || has_marker || has_direct_cfg {
+                let candidate = if has_direct_cfg && !has_marker && !has_cli_portable {
+                    exe_dir.to_path_buf()
+                } else {
+                    exe_dir.join("data")
+                };
+                if fs::create_dir_all(&candidate).is_ok() {
+                    let probe = candidate.join(".write_probe");
+                    if fs::write(&probe, b"").is_ok() {
+                        let _ = fs::remove_file(&probe);
+                        return (candidate, true);
+                    }
+                }
+            }
+        }
+    }
+    let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
+    (base.join("win-island"), false)
+}
+
+/// Активный каталог данных приложения (%APPDATA%\win-island или <exe_dir>\data в portable-режиме)
+pub fn app_data_dir() -> PathBuf {
+    APP_DATA_INFO.get_or_init(resolve_app_data_info).0.clone()
+}
+
+/// true, если приложение работает в portable-режиме (данные хранятся рядом с exe)
+pub fn is_portable_mode() -> bool {
+    APP_DATA_INFO.get_or_init(resolve_app_data_info).1
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StorageInfo {
+    pub path: String,
+    pub portable: bool,
+}
+
+#[tauri::command]
+pub fn get_storage_info() -> StorageInfo {
+    let dir = app_data_dir();
+    StorageInfo {
+        path: dir.to_string_lossy().to_string(),
+        portable: is_portable_mode(),
+    }
+}
+
+#[tauri::command]
+pub fn open_data_dir() -> Result<(), String> {
+    let dir = app_data_dir();
+    let _ = fs::create_dir_all(&dir);
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open data folder: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Настройки положения острова на экране (привязка, точные отступы и плавающий режим)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -358,6 +436,7 @@ pub fn default_builtin_tab_order() -> Vec<String> {
         "text".to_string(),
         "shelf".to_string(),
         "notes".to_string(),
+        "calendar".to_string(),
         "control".to_string(),
         "phone".to_string(),
     ]
@@ -427,6 +506,12 @@ pub struct AppConfig {
     /// Режим раскрытия острова: "hover" (по наведению) | "click" (по клику ЛКМ)
     #[serde(default = "default_expand_mode")]
     pub expand_mode: String,
+    /// Режим видимости острова: "always" | "hide_maximized" | "desktop_only"
+    #[serde(default = "default_visibility_mode")]
+    pub visibility_mode: String,
+    /// URL встроенной вкладки «Календарь» (по умолчанию Google Calendar)
+    #[serde(default = "default_calendar_url")]
+    pub calendar_url: String,
     /// Задержка перед раскрытием панели при наведении (мс)
     pub expand_delay_ms: u64,
     /// Задержка перед схлопыванием панели после ухода курсора (мс)
@@ -491,6 +576,8 @@ impl Default for AppConfig {
         Self {
             language: crate::i18n::default_app_language(),
             expand_mode: default_expand_mode(),
+            visibility_mode: default_visibility_mode(),
+            calendar_url: default_calendar_url(),
             expand_delay_ms: 120,
             collapse_delay_ms: 400,
             animation_speed: 1.0,
@@ -539,10 +626,9 @@ fn default_shortcuts() -> Vec<AppShortcut> {
         .collect()
 }
 
-/// Возвращает путь к файлу конфигурации в AppData
+/// Возвращает путь к файлу конфигурации (portable data\config.json или %APPDATA%\win-island\config.json)
 pub fn config_path() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join("win-island").join("config.json")
+    app_data_dir().join("config.json")
 }
 
 /// Загружает конфиг с диска; при отсутствии файла возвращает дефолт,
@@ -623,6 +709,24 @@ pub fn load_config() -> AppConfig {
             }
             if parsed.expand_mode != "click" {
                 parsed.expand_mode = "hover".to_string();
+            }
+            if !raw.contains("\"visibility_mode\"") {
+                dirty = true;
+            }
+            if !matches!(
+                parsed.visibility_mode.as_str(),
+                "always" | "hide_maximized" | "desktop_only"
+            ) {
+                parsed.visibility_mode = default_visibility_mode();
+                dirty = true;
+            }
+            if !raw.contains("\"calendar_url\"") || parsed.calendar_url.trim().is_empty() {
+                parsed.calendar_url = default_calendar_url();
+                dirty = true;
+            }
+            if !parsed.tabs.order.iter().any(|id| id == "calendar") {
+                parsed.tabs = normalize_tabs_config(parsed.tabs);
+                dirty = true;
             }
             if !parsed.island_position.floating {
                 parsed.island_position.float_x = None;
@@ -916,6 +1020,8 @@ pub fn update_tabs_config(
 pub struct GeneralSettingsUpdate {
     pub language: Option<String>,
     pub expand_mode: Option<String>,
+    pub visibility_mode: Option<String>,
+    pub calendar_url: Option<String>,
     pub theme: Option<String>,
     pub accent_color: Option<String>,
     pub expand_delay_ms: Option<u64>,
@@ -1011,7 +1117,7 @@ pub fn update_general_settings(
         autostart_state = Some(actual);
     }
 
-    let (updated, reload_hotkeys, monitor_changed, skin_changed, lang_changed) = {
+    let (updated, reload_hotkeys, monitor_changed, skin_changed, lang_changed, vis_changed) = {
         let mut guard = state
             .lock()
             .map_err(|_| "Failed to lock config state".to_string())?;
@@ -1019,6 +1125,7 @@ pub fn update_general_settings(
         let mut mon_changed = false;
         let mut sk_changed = false;
         let mut lng_changed = false;
+        let mut v_changed = false;
 
         if let Some(lang) = update.language {
             let clean = crate::i18n::normalize_language(&lang);
@@ -1033,6 +1140,25 @@ pub fn update_general_settings(
             } else {
                 "hover".to_string()
             };
+        }
+        if let Some(vis) = update.visibility_mode {
+            let clean = match vis.trim() {
+                "hide_maximized" => "hide_maximized".to_string(),
+                "desktop_only" => "desktop_only".to_string(),
+                _ => default_visibility_mode(),
+            };
+            if guard.visibility_mode != clean {
+                guard.visibility_mode = clean;
+                v_changed = true;
+            }
+        }
+        if let Some(cal_url) = update.calendar_url {
+            let trimmed = cal_url.trim().to_string();
+            if trimmed.is_empty() {
+                guard.calendar_url = default_calendar_url();
+            } else if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+                guard.calendar_url = trimmed;
+            }
         }
 
         if let Some(theme) = update.theme {
@@ -1167,8 +1293,12 @@ pub fn update_general_settings(
 
         let cloned = guard.clone();
         save_config(&cloned)?;
-        (cloned, hk_changed, mon_changed, sk_changed, lng_changed)
+        (cloned, hk_changed, mon_changed, sk_changed, lng_changed, v_changed)
     };
+
+    if vis_changed {
+        crate::core::hit_test::set_visibility_mode_for_app(&app, &updated.visibility_mode);
+    }
 
     if lang_changed {
         crate::i18n::set_runtime_language(&updated.language);

@@ -21,6 +21,7 @@ pub struct TrayState {
     pub toggle_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     pub quit_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     pub island_hidden: AtomicBool,
+    pub auto_hidden: AtomicBool,
 }
 
 /// Создаёт иконку Win Island в системном трее с пунктами «Настройки», «Скрыть остров», «Выход»
@@ -161,6 +162,7 @@ pub fn toggle_island_visibility(app: &AppHandle) -> bool {
             let prev = s.island_hidden.load(Ordering::Relaxed);
             let next = !prev;
             s.island_hidden.store(next, Ordering::Relaxed);
+            s.auto_hidden.store(false, Ordering::Relaxed);
             if let Ok(guard) = s.toggle_item.lock() {
                 if let Some(ref item) = *guard {
                     let _ = item.set_text(match (en, next) {
@@ -216,6 +218,64 @@ pub fn toggle_island_visibility(app: &AppHandle) -> bool {
 
     let _ = app.emit("island:visibility-changed", next_hidden);
     next_hidden
+}
+
+/// Автоматически скрывает или возвращает остров по режиму видимости (не трогая ручное скрытие)
+pub fn set_island_auto_hidden(app: &AppHandle, hidden: bool) {
+    let should_apply = app
+        .try_state::<TrayState>()
+        .map(|s| {
+            if s.island_hidden.load(Ordering::Relaxed) {
+                return false;
+            }
+            let prev = s.auto_hidden.swap(hidden, Ordering::Relaxed);
+            prev != hidden
+        })
+        .unwrap_or(false);
+
+    if !should_apply {
+        return;
+    }
+
+    if hidden {
+        let _ = app.emit("island:force-collapse", ());
+    }
+
+    #[cfg(windows)]
+    {
+        let app_clone = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if hidden {
+                crate::modules::chat::hide_all_chat_webviews_sync(&app_clone);
+            } else if is_island_hidden(&app_clone) {
+                return;
+            }
+            if let Some(window) = app_clone.get_webview_window("island") {
+                if hidden {
+                    let _ = window.set_ignore_cursor_events(true);
+                }
+                if let Ok(raw_hwnd) = window.hwnd() {
+                    let hwnd = HWND(raw_hwnd.0 as *mut core::ffi::c_void);
+                    unsafe {
+                        if hidden {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        } else {
+                            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                            let _ = SetWindowPos(
+                                hwnd,
+                                HWND_TOPMOST,
+                                0,
+                                0,
+                                0,
+                                0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                            );
+                        }
+                    }
+                }
+            }
+        });
+    }
 }
 
 /// Открывает отдельное окно настроек (или активирует уже открытое)

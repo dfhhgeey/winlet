@@ -57,6 +57,7 @@ import type {
   ScreenshotToastEvent,
   ScreenshotTool,
   ShelfItem,
+  StorageInfo,
   PointerStateEvent,
   SteamHubPayload,
   SystemStatsPayload,
@@ -76,7 +77,7 @@ export function isTauriEnv(): boolean {
 }
 
 export const DEFAULT_TABS_CONFIG: TabsConfig = {
-  order: ['home', 'weather', 'chat', 'clipboard', 'text', 'shelf', 'notes', 'control', 'phone'],
+  order: ['home', 'weather', 'chat', 'clipboard', 'text', 'shelf', 'notes', 'calendar', 'control', 'phone'],
   hidden_tabs: [],
   home_widgets: [
     { id: 'home-player', kind: 'player_full', span: 'half', rows: 3, title: '', settings: {} },
@@ -90,6 +91,8 @@ export const DEFAULT_TABS_CONFIG: TabsConfig = {
 export const DEFAULT_CONFIG: AppConfig = {
   language: getDefaultAppLanguage(),
   expand_mode: 'hover',
+  visibility_mode: 'always',
+  calendar_url: 'https://calendar.google.com/calendar/u/0/r',
   expand_delay_ms: 120,
   collapse_delay_ms: 400,
   animation_speed: 1.0,
@@ -800,6 +803,26 @@ export async function openSettingsWindow(): Promise<void> {
 export async function recenterIsland(): Promise<void> {
   if (!isTauriEnv()) return;
   await invoke('recenter_island');
+}
+
+export async function getStorageInfo(): Promise<StorageInfo> {
+  if (!isTauriEnv()) {
+    return { path: '%APPDATA%\\win-island', portable: false };
+  }
+  return invoke<StorageInfo>('get_storage_info');
+}
+
+export async function openDataDir(): Promise<void> {
+  if (!isTauriEnv()) return;
+  await invoke('open_data_dir');
+}
+
+export async function navigateChatWebview(
+  providerId: string,
+  url: string,
+): Promise<void> {
+  if (!isTauriEnv()) return;
+  await invoke('navigate_chat_webview', { providerId, url });
 }
 
 export async function startIslandDrag(): Promise<AppConfig | null> {

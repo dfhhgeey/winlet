@@ -88,10 +88,7 @@ impl Default for NotesState {
 }
 
 fn notes_file_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("win-island")
-        .join("notes.json")
+    crate::settings::app_data_dir().join("notes.json")
 }
 
 fn load_notes() -> NotesData {

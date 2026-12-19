@@ -17,10 +17,12 @@ import {
   getIslandHidden,
   getNotesData,
   getShortcuts,
+  getStorageInfo,
   listMonitors,
   listenConfigUpdated,
   listenShortcutsUpdated,
   listenVisibilityChanged,
+  openDataDir,
   openExternalTarget,
   pickAndAddShortcut,
   pickCustomShortcutEntry,
@@ -43,6 +45,7 @@ import type {
   GeminiModelInfo,
   MonitorEntry,
   NotesData,
+  StorageInfo,
   PillWidgetsConfig,
   TabsConfig,
   TabWidgetInstance,
@@ -158,6 +161,10 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   let monitors: MonitorEntry[] = await listMonitors();
   let notesData: NotesData = await getNotesData().catch(() => ({ folders: [], notes: [] }));
   let islandHidden = await getIslandHidden();
+  const storageInfo: StorageInfo = await getStorageInfo().catch(() => ({
+    path: '%APPDATA%\\win-island',
+    portable: false,
+  }));
   let activeSection: SectionId = 'general';
   let builderTargetTab = 'home';
   let builderNewTabIcon = 'sparkles';
@@ -288,6 +295,30 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
             <div class="settings-row">
               <div class="settings-row-info">
+                <div class="settings-row-label">${tr('Когда показывать остров', 'When to show island')}</div>
+                <div class="settings-row-desc">${tr('Скрывает остров поверх развёрнутых окон (например, браузера на весь экран), но оставляет на рабочем столе и с обычными окнами.', 'Hides the island over maximized/fullscreen apps (such as a full-window browser) while keeping it visible on the desktop and windowed apps.')}</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                ${[
+                  { id: 'always', label: tr('Всегда', 'Always') },
+                  { id: 'hide_maximized', label: tr('Без развёрнутых окон', 'Hide on maximized') },
+                  { id: 'desktop_only', label: tr('Только рабочий стол', 'Desktop only') },
+                ]
+                  .map(
+                    (vm) => `
+                    <button
+                      type="button"
+                      class="st-preset-btn ${(config.visibility_mode || 'always') === vm.id ? 'is-active' : ''}"
+                      data-st-vis-mode="${vm.id}"
+                    >${vm.label}</button>
+                  `,
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
                 <div class="settings-row-label">${tr('Привязка по горизонтали', 'Horizontal anchor')}</div>
                 <div class="settings-row-desc">${tr('Выравнивает пилюлю и направление раскрытия панели.', 'Aligns the pill and panel expansion direction.')}</div>
               </div>
@@ -377,9 +408,17 @@ export async function bootstrapSettingsWindow(): Promise<void> {
             <div class="settings-card-title">${tr('О конфигурации', 'Configuration')}</div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-label">${tr('Файл настроек', 'Config file')}</div>
-                <div class="settings-row-desc">%APPDATA%\\win-island\\config.json — ${tr('все изменения применяются мгновенно.', 'all changes apply immediately.')}</div>
+                <div class="settings-row-label">
+                  ${tr('Папка данных', 'Data folder')}
+                  <span class="st-badge" style="margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;background:${storageInfo.portable ? 'rgba(16,185,129,0.2)' : 'rgba(96,165,250,0.16)'};color:${storageInfo.portable ? '#6ee7b7' : '#93c5fd'};">${storageInfo.portable ? 'Portable' : 'AppData'}</span>
+                </div>
+                <div class="settings-row-desc" style="word-break:break-all">${escapeHtml(storageInfo.path)}</div>
+                <div class="settings-row-desc" style="margin-top:4px">${tr(
+                  'Для portable-режима создайте файл portable.txt или папку data рядом с win-island.exe.',
+                  'For portable mode, create portable.txt or a data folder next to win-island.exe.',
+                )}</div>
               </div>
+              <button type="button" id="btn-st-open-data-dir" class="st-btn">${tr('Открыть папку', 'Open folder')}</button>
             </div>
           </div>
         `;
@@ -1284,6 +1323,27 @@ export async function bootstrapSettingsWindow(): Promise<void> {
               </button>
             </div>
           </div>
+
+          <div class="settings-card">
+            <div class="settings-card-title">${tr('Вкладка Календарь', 'Calendar Tab')}</div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">${tr('Адрес календаря', 'Calendar URL')}</div>
+                <div class="settings-row-desc">${tr('По умолчанию используется Google Calendar (общий профиль входа с Чатом). Можно указать другой HTTPS-календарь.', 'Defaults to Google Calendar (shares sign-in session with Chat). You can also enter another HTTPS calendar URL.')}</div>
+              </div>
+            </div>
+            <div class="st-inline-form">
+              <input
+                type="text"
+                id="input-st-calendar-url"
+                class="st-input"
+                value="${escapeHtml(config.calendar_url || 'https://calendar.google.com/calendar/u/0/r')}"
+                placeholder="https://calendar.google.com/calendar/u/0/r"
+              />
+              <button type="button" id="btn-st-save-cal-url" class="st-btn is-primary">${tr('Сохранить', 'Save')}</button>
+              <button type="button" id="btn-st-reset-cal-url" class="st-btn">${tr('Сбросить', 'Reset')}</button>
+            </div>
+          </div>
         `;
 
       case 'clipboard':
@@ -1644,6 +1704,52 @@ export async function bootstrapSettingsWindow(): Promise<void> {
               ? tr('Раскрытие по клику ЛКМ включено', 'Left-click expand mode enabled')
               : tr('Раскрытие при наведении включено', 'Hover expand mode enabled'),
           );
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    const visModeBtn = target.closest<HTMLButtonElement>('[data-st-vis-mode]');
+    if (visModeBtn && visModeBtn.dataset.stVisMode) {
+      const vmode = visModeBtn.dataset.stVisMode;
+      void updateGeneralSettings({ visibility_mode: vmode })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(tr('Режим видимости обновлён', 'Visibility mode updated'));
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-open-data-dir')) {
+      void openDataDir().catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-save-cal-url')) {
+      const input = document.getElementById('input-st-calendar-url') as HTMLInputElement | null;
+      const val = (input?.value || '').trim();
+      if (val && !val.startsWith('https://') && !val.startsWith('http://')) {
+        showToast(tr('URL должен начинаться с https:// или http://', 'URL must start with https:// or http://'), true);
+        return;
+      }
+      void updateGeneralSettings({ calendar_url: val || 'https://calendar.google.com/calendar/u/0/r' })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(tr('URL календаря сохранён', 'Calendar URL saved'));
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-reset-cal-url')) {
+      void updateGeneralSettings({ calendar_url: 'https://calendar.google.com/calendar/u/0/r' })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(tr('URL сброшен на Google Calendar', 'URL reset to Google Calendar'));
         })
         .catch((err) => showToast(String(err), true));
       return;

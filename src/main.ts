@@ -81,6 +81,7 @@ import {
   mediaPrev,
   mediaSeek,
   newChatWebview,
+  navigateChatWebview,
   openChatInBrowser,
   openExternalTarget,
   openSettingsWindow,
@@ -162,6 +163,7 @@ import {
   IslandController,
 } from './core/state-machine';
 import {
+  CALENDAR_PROVIDER_ID,
   GEMINI_API_PROVIDER_ID,
   type AgentDecisionItem,
   type AgentsSnapshotPayload,
@@ -187,6 +189,12 @@ import {
   WeatherPayload,
 } from './core/types';
 import { renderAgentsTab } from './modules/agents';
+import {
+  buildGoogleCalendarViewUrl,
+  DEFAULT_CALENDAR_URL,
+  renderCalendarTab,
+  type CalendarViewId,
+} from './modules/calendar';
 import {
   formatGeminiTranscript,
   renderChatTab,
@@ -958,6 +966,55 @@ async function bootstrap(): Promise<void> {
     const slot = document.getElementById('chat-tab-slot');
     if (!slot) return;
     slot.innerHTML = renderChatTab(config.chat, chatUi);
+  };
+
+  const refreshCalendarTabSlot = (): void => {
+    const slot = document.getElementById('calendar-tab-slot');
+    if (!slot) return;
+    slot.innerHTML = renderCalendarTab(
+      config.calendar_url || DEFAULT_CALENDAR_URL,
+      chatUi.statuses[CALENDAR_PROVIDER_ID],
+    );
+  };
+
+  const measureCalendarHostRect = (): ChatRect | null => {
+    const host = document.getElementById('calendar-webview-host');
+    if (!host) return null;
+    const r = host.getBoundingClientRect();
+    if (r.width < 200 || r.height < 160) {
+      return null;
+    }
+    return {
+      x: r.left,
+      y: r.top,
+      width: r.width,
+      height: r.height,
+    };
+  };
+
+  const syncActiveCalendarWebview = async (): Promise<void> => {
+    if (controller.getState() !== 'expanded' || controller.getActiveTab() !== 'calendar') {
+      return;
+    }
+    const rect = measureCalendarHostRect();
+    if (!rect) return;
+    try {
+      const status = await showChatWebview(CALENDAR_PROVIDER_ID, rect);
+      chatUi.statuses[status.provider_id] = status;
+      if (controller.getState() === 'expanded' && controller.getActiveTab() === 'calendar') {
+        refreshCalendarTabSlot();
+      }
+    } catch (err) {
+      chatUi.statuses[CALENDAR_PROVIDER_ID] = {
+        provider_id: CALENDAR_PROVIDER_ID,
+        status: 'error',
+        message: String(err),
+        current_url: config.calendar_url || DEFAULT_CALENDAR_URL,
+      };
+      if (controller.getState() === 'expanded' && controller.getActiveTab() === 'calendar') {
+        refreshCalendarTabSlot();
+      }
+    }
   };
 
   const setChatFeedback = (kind: 'info' | 'success' | 'error', message: string): void => {
@@ -1735,6 +1792,8 @@ async function bootstrap(): Promise<void> {
       textToolsUi,
       chatConfig: config.chat,
       chatUi,
+      calendarUrl: config.calendar_url || DEFAULT_CALENDAR_URL,
+      calendarStatus: chatUi.statuses[CALENDAR_PROVIDER_ID],
       recording: latestRecording,
       shelfItems: latestShelf,
       shelfDragHover,
@@ -1911,6 +1970,8 @@ async function bootstrap(): Promise<void> {
             refreshTextToolsTabSlot();
           } else if (activeTab === 'chat') {
             refreshChatTabSlot();
+          } else if (activeTab === 'calendar') {
+            refreshCalendarTabSlot();
           } else if (activeTab === 'shelf') {
             refreshShelfTabSlot();
           } else if (activeTab === 'notes') {
@@ -1942,6 +2003,8 @@ async function bootstrap(): Promise<void> {
       onExpandedSettled: () => {
         if (controller.getActiveTab() === 'chat') {
           void syncActiveChatWebview();
+        } else if (controller.getActiveTab() === 'calendar') {
+          void syncActiveCalendarWebview();
         }
       },
       onFrameGeometry: (x, y, width, _height, radius) => {
@@ -1959,7 +2022,7 @@ async function bootstrap(): Promise<void> {
         if (tab !== 'text') {
           textToolsUi.openLangMenu = null;
         }
-        if (tab !== 'chat') {
+        if (tab !== 'chat' && tab !== 'calendar') {
           void hideChatWebviews();
         }
         if (tab !== 'notes') {
@@ -1976,6 +2039,10 @@ async function bootstrap(): Promise<void> {
         if (tab === 'chat' && controller.getState() === 'expanded') {
           window.requestAnimationFrame(() => {
             void syncActiveChatWebview();
+          });
+        } else if (tab === 'calendar' && controller.getState() === 'expanded') {
+          window.requestAnimationFrame(() => {
+            void syncActiveCalendarWebview();
           });
         }
         if (tab === 'control' && controller.getState() === 'expanded') {
@@ -2102,7 +2169,10 @@ async function bootstrap(): Promise<void> {
     islandDragActive = true;
     controller.suppressExpand(1200);
     surfaceEl.classList.add('is-dragging');
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
+    if (
+      controller.getState() === 'expanded' &&
+      (controller.getActiveTab() === 'chat' || controller.getActiveTab() === 'calendar')
+    ) {
       void hideChatWebviews();
     }
     void startIslandDrag()
@@ -2111,8 +2181,9 @@ async function bootstrap(): Promise<void> {
           config = updated;
           syncInteractionDataset(updated);
           controller.updateConfig(updated);
-          if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
-            void syncActiveChatWebview();
+          if (controller.getState() === 'expanded') {
+            if (controller.getActiveTab() === 'chat') void syncActiveChatWebview();
+            else if (controller.getActiveTab() === 'calendar') void syncActiveCalendarWebview();
           }
         }
       })
@@ -3306,6 +3377,38 @@ async function bootstrap(): Promise<void> {
       window.requestAnimationFrame(() => {
         void syncActiveChatWebview();
       });
+      return;
+    }
+
+    const calViewBtn = target.closest<HTMLButtonElement>('[data-cal-view]');
+    if (calViewBtn && calViewBtn.dataset.calView) {
+      const view = calViewBtn.dataset.calView as CalendarViewId;
+      const targetUrl = buildGoogleCalendarViewUrl(view);
+      void navigateChatWebview(CALENDAR_PROVIDER_ID, targetUrl).then(() => {
+        const cur = chatUi.statuses[CALENDAR_PROVIDER_ID];
+        chatUi.statuses[CALENDAR_PROVIDER_ID] = {
+          provider_id: CALENDAR_PROVIDER_ID,
+          status: cur?.status || 'loading',
+          message: cur?.message || null,
+          current_url: targetUrl,
+        };
+        refreshCalendarTabSlot();
+      });
+      return;
+    }
+
+    if (target.closest('#btn-cal-reload') || target.closest('#btn-cal-retry')) {
+      const rect = measureCalendarHostRect();
+      if (rect) {
+        void reloadChatWebview(CALENDAR_PROVIDER_ID, rect).catch(() => {
+          void syncActiveCalendarWebview();
+        });
+      }
+      return;
+    }
+
+    if (target.closest('#btn-cal-open-ext') || target.closest('#btn-cal-open-ext-err')) {
+      void openChatInBrowser(CALENDAR_PROVIDER_ID);
       return;
     }
 
@@ -5229,7 +5332,7 @@ async function bootstrap(): Promise<void> {
     if (!visTabs.some((t) => t.id === controller.getActiveTab()) && controller.getActiveTab() !== 'agents') {
       controller.setActiveTab(visTabs[0].id);
     }
-    if (!visTabs.some((t) => t.id === 'chat')) {
+    if (!visTabs.some((t) => t.id === 'chat') && !visTabs.some((t) => t.id === 'calendar')) {
       void hideChatWebviews();
     }
     renderTabsHeader(controller.getActiveTab());
@@ -5256,6 +5359,7 @@ async function bootstrap(): Promise<void> {
         if (active === 'clipboard') refreshClipboardTabSlot();
         else if (active === 'weather') refreshWeatherTabSlot();
         else if (active === 'chat') refreshChatTabSlot();
+        else if (active === 'calendar') refreshCalendarTabSlot();
         else if (langChanged) renderTabContent(active);
       }
     }
@@ -5315,8 +5419,12 @@ async function bootstrap(): Promise<void> {
 
   await listenChatStatus((payload) => {
     chatUi.statuses[payload.provider_id] = payload;
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
-      refreshChatTabSlot();
+    if (controller.getState() === 'expanded') {
+      if (payload.provider_id === CALENDAR_PROVIDER_ID && controller.getActiveTab() === 'calendar') {
+        refreshCalendarTabSlot();
+      } else if (controller.getActiveTab() === 'chat') {
+        refreshChatTabSlot();
+      }
     }
   });
 
@@ -5697,7 +5805,10 @@ async function bootstrap(): Promise<void> {
   // Автоматическая синхронизация hit-region и встроенных окон чата при смене разрешения/DPI/монитора
   await listenDisplayChanged(() => {
     controller.refreshHitRegion();
-    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
+    if (
+      controller.getState() === 'expanded' &&
+      (controller.getActiveTab() === 'chat' || controller.getActiveTab() === 'calendar')
+    ) {
       void hideChatWebviews();
     }
   });

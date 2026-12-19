@@ -1,6 +1,8 @@
 {
   "language": "ru",
   "expand_mode": "hover",
+  "visibility_mode": "always",
+  "calendar_url": "https://calendar.google.com/calendar/u/0/r",
   "expand_delay_ms": 120,
   "collapse_delay_ms": 400,
   "animation_speed": 1.0,
@@ -90,6 +92,7 @@
       "text",
       "shelf",
       "notes",
+      "calendar",
       "control",
       "phone"
     ],

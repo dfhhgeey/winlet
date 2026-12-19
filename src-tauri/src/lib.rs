@@ -4,7 +4,8 @@ mod modules;
 mod settings;
 
 use crate::core::hit_test::{
-    set_gaze_enabled_for_app, start_cursor_tracker, update_hit_region, HitRegionState,
+    set_gaze_enabled_for_app, set_visibility_mode_for_app, start_cursor_tracker, update_hit_region,
+    HitRegionState,
 };
 use crate::core::tray::{
     get_island_hidden, open_settings_window, setup_tray, toggle_island_visible_cmd, TrayState,
@@ -23,8 +24,8 @@ use crate::modules::chat::gemini::{
     gemini_read_clipboard_image, gemini_send_message,
 };
 use crate::modules::chat::{
-    hide_chat_webviews, new_chat_webview, open_chat_in_browser, paste_clipboard_into_chat,
-    reload_chat_webview, show_chat_webview, ChatState,
+    hide_chat_webviews, navigate_chat_webview, new_chat_webview, open_chat_in_browser,
+    paste_clipboard_into_chat, reload_chat_webview, show_chat_webview, ChatState,
 };
 use crate::modules::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_history, paste_clipboard_item,
@@ -95,8 +96,9 @@ use crate::modules::widgets::{
     widgets_run_macro, widgets_set_audio_output, widgets_start_power_timer, WidgetsState,
 };
 use crate::settings::{
-    get_config, load_config, update_chat_config, update_clipboard_config, update_general_settings,
-    update_pill_config, update_screenshot_config, update_tabs_config, update_weather_config,
+    get_config, get_storage_info, load_config, open_data_dir, update_chat_config,
+    update_clipboard_config, update_general_settings, update_pill_config,
+    update_screenshot_config, update_tabs_config, update_weather_config,
 };
 use std::sync::Mutex;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
@@ -110,6 +112,7 @@ pub fn run() {
 
     let config = load_config();
     let initial_gaze_enabled = config.pill_skin != "none";
+    let initial_visibility_mode = config.visibility_mode.clone();
 
     tauri::Builder::default()
         .manage(single_instance_guard)
@@ -140,6 +143,7 @@ pub fn run() {
         .manage(Mutex::new(config))
         .setup(move |app| {
             set_gaze_enabled_for_app(app.handle(), initial_gaze_enabled);
+            set_visibility_mode_for_app(app.handle(), &initial_visibility_mode);
             if let Some(window) = app.get_webview_window("island") {
                 if let Err(err) = configure_island_window(app.handle(), &window) {
                     eprintln!("Failed to configure island window: {err}");
@@ -269,6 +273,8 @@ pub fn run() {
             get_island_hidden,
             toggle_island_visible_cmd,
             get_config,
+            get_storage_info,
+            open_data_dir,
             update_general_settings,
             update_pill_config,
             update_weather_config,
@@ -317,6 +323,7 @@ pub fn run() {
             paste_text_to_previous_window,
             show_chat_webview,
             hide_chat_webviews,
+            navigate_chat_webview,
             reload_chat_webview,
             new_chat_webview,
             paste_clipboard_into_chat,

@@ -56,10 +56,7 @@ fn now_secs() -> u64 {
 }
 
 fn crypto_cache_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("win-island")
-        .join("crypto_cache.json")
+    crate::settings::app_data_dir().join("crypto_cache.json")
 }
 
 fn load_crypto_disk_cache() -> Option<CryptoRatesPayload> {

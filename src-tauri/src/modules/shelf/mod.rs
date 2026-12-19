@@ -60,10 +60,7 @@ impl Default for ShelfState {
 }
 
 fn shelf_file_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("win-island")
-        .join("shelf.json")
+    crate::settings::app_data_dir().join("shelf.json")
 }
 
 fn load_shelf() -> Vec<ShelfItem> {

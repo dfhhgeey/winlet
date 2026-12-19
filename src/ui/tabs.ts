@@ -4,6 +4,7 @@ import type {
   AgentsSnapshotPayload,
   AppShortcut,
   ChatConfig,
+  ChatStatusPayload,
   ClipboardConfig,
   ClipboardEntry,
   DiskInfo,
@@ -24,6 +25,7 @@ import type {
   WeatherPayload,
 } from '../core/types';
 import { renderAgentsTab } from '../modules/agents';
+import { renderCalendarTab } from '../modules/calendar';
 import { renderChatTab, type ChatUiState } from '../modules/chat';
 import { renderClipboardTab, type ClipboardUiState } from '../modules/clipboard';
 import { renderControlTab, type ControlUiState } from '../modules/control';
@@ -58,6 +60,7 @@ export function getTabs(): TabDefinition[] {
     { id: 'text', label: tr('Текст', 'Text'), icon: icons.text(12) },
     { id: 'shelf', label: tr('Полка', 'Shelf'), icon: icons.shelf(12) },
     { id: 'notes', label: tr('Заметки', 'Notes'), icon: icons.notes(12) },
+    { id: 'calendar', label: tr('Календарь', 'Calendar'), icon: icons.calendar(12) },
     { id: 'control', label: tr('Управление', 'Control'), icon: icons.sliders(12) },
     { id: 'phone', label: tr('Телефон', 'Phone'), icon: icons.smartphone(12) },
   ];
@@ -155,6 +158,8 @@ export interface TabsRenderContext {
   textToolsUi: TextToolsUiState;
   chatConfig: ChatConfig;
   chatUi: ChatUiState;
+  calendarUrl: string;
+  calendarStatus?: ChatStatusPayload;
   recording: RecordingStatePayload;
   shelfItems: ShelfItem[];
   shelfDragHover: boolean;
@@ -217,6 +222,8 @@ export function renderTabBody(tabId: TabId, ctx: TabsRenderContext): string {
       return `<div id="shelf-tab-slot" class="shelf-tab-slot">${renderShelfTab(ctx.shelfItems, ctx.shelfDragHover)}</div>`;
     case 'notes':
       return `<div id="notes-tab-slot" class="notes-tab-slot">${renderNotesTab(ctx.notesData, ctx.notesUi, ctx.timers)}</div>`;
+    case 'calendar':
+      return `<div id="calendar-tab-slot" class="chat-tab-slot">${renderCalendarTab(ctx.calendarUrl, ctx.calendarStatus)}</div>`;
     case 'control':
       return `<div id="control-tab-slot" class="control-tab-slot">${renderControlTab(ctx.controlUi, ctx.volume)}</div>`;
     case 'phone':
