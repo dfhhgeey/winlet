@@ -8253,6 +8253,25 @@ body {
   display: none;
 }
 
+/* Интерактивные состояния режима «По клику» и плавающего перетаскивания */
+.island-surface[data-state="idle"][data-expand-mode="click"],
+.island-surface[data-state="compact"][data-expand-mode="click"] {
+  cursor: pointer;
+}
+
+.island-surface[data-state="idle"][data-floating="1"],
+.island-surface[data-state="compact"][data-floating="1"],
+.island-surface[data-state="expanded"][data-floating="1"] .tabs-bar {
+  cursor: grab;
+}
+
+.island-surface.is-dragging,
+.island-surface.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+
 
 
 

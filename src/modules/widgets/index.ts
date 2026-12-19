@@ -348,15 +348,15 @@ function renderMiniPlayerWidget(
         ${cover}
         <div class="wg-mini-meta">
           <div class="wg-mini-title" title="${escapeHtml(media.title)}">${escapeHtml(media.title || tr('Без названия', 'Untitled'))}</div>
-          ${media.artist.trim() ? `<div class="wg-mini-sub" title="${escapeHtml(media.artist)}">${escapeHtml(media.artist)}</div>` : ''}
+          <div class="wg-mini-sub" title="${escapeHtml(media.artist)}" ${media.artist.trim() ? '' : 'hidden'}>${escapeHtml(media.artist)}</div>
         </div>
       </div>
       <div class="wg-mini-controls">
         ${renderEqualizerHtml(media.is_playing, palette.primary)}
         <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="prev" title="${tr('Предыдущий', 'Previous')}" ${media.can_prev ? '' : 'disabled'}>${icons.skipBack(13)}</button>
-        <button type="button" class="player-play-btn wg-mini-play" data-wg-media="play" title="${media.is_playing ? tr('Пауза', 'Pause') : tr('Играть', 'Play')}">${media.is_playing ? icons.pause(13) : icons.play(13)}</button>
+        <button type="button" class="player-play-btn wg-mini-play" data-wg-media="play" data-playing="${media.is_playing ? '1' : '0'}" title="${media.is_playing ? tr('Пауза', 'Pause') : tr('Играть', 'Play')}">${media.is_playing ? icons.pause(13) : icons.play(13)}</button>
         <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="next" title="${tr('Следующий', 'Next')}" ${media.can_next ? '' : 'disabled'}>${icons.skipForward(13)}</button>
-        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" title="${tr('Громкость', 'Volume')} ${volume.muted ? 0 : volume.level}%">${volIcon}</button>
+        <button type="button" class="player-icon-btn player-icon-btn-sm" data-wg-media="mute" data-vol-bucket="${volume.muted || volume.level === 0 ? '0' : volume.level < 45 ? '1' : '2'}" title="${tr('Громкость', 'Volume')} ${volume.muted ? 0 : volume.level}%">${volIcon}</button>
       </div>
       <div class="wg-mini-progress-track">
         <div class="wg-mini-progress-fill" data-wg-progress-fill="1" style="width:${pct.toFixed(1)}%"></div>
@@ -954,17 +954,129 @@ export function patchQuickTimersWidgets(root: HTMLElement, timers: TimerEntry[])
   });
 }
 
+// Точечно обновляет мини-плеер без пересоздания DOM, чтобы эквалайзер и полоса прогресса не сбрасывались
 export function patchMiniPlayerWidgets(
   root: HTMLElement,
   media: MediaStatePayload,
   volume: VolumePayload,
   palette: CoverPalette,
 ): void {
-  const html = renderMiniPlayerWidget(media, volume, palette);
+  const volBucket = volume.muted || volume.level === 0 ? '0' : volume.level < 45 ? '1' : '2';
+  const volIcon =
+    volBucket === '0'
+      ? icons.volumeMute(13)
+      : volBucket === '1'
+        ? icons.volumeLow(13)
+        : icons.volumeHigh(13);
+  const volPct = volume.muted ? 0 : volume.level;
+
   root.querySelectorAll<HTMLElement>('[data-widget-kind="player_mini"]').forEach((cell) => {
     const card = cell.querySelector<HTMLElement>('.wg-mini-player');
-    if (card) {
-      card.outerHTML = html;
+    if (!card) return;
+
+    const wasEmpty = card.classList.contains('is-empty');
+    if (!media.active) {
+      if (!wasEmpty) {
+        card.outerHTML = renderMiniPlayerWidget(media, volume, palette);
+        return;
+      }
+      const pctEl = card.querySelector<HTMLElement>('.wg-mini-vol-pct');
+      if (pctEl) pctEl.textContent = `${volPct}%`;
+      const muteBtn = card.querySelector<HTMLButtonElement>('[data-wg-media="mute"]');
+      if (muteBtn && muteBtn.dataset.volBucket !== volBucket) {
+        muteBtn.dataset.volBucket = volBucket;
+        muteBtn.innerHTML = volIcon;
+      }
+      return;
+    }
+
+    if (wasEmpty) {
+      card.outerHTML = renderMiniPlayerWidget(media, volume, palette);
+      return;
+    }
+
+    card.style.setProperty('--media-glow-1', palette.primary);
+    card.style.setProperty('--media-glow-2', palette.secondary);
+
+    const left = card.querySelector<HTMLElement>('.wg-mini-player-left');
+    if (left) {
+      const existingImg = left.querySelector<HTMLImageElement>('img.wg-mini-cover');
+      const existingFallback = left.querySelector<HTMLElement>('.wg-mini-cover-fallback');
+      if (media.thumbnail) {
+        if (existingImg) {
+          if (existingImg.getAttribute('src') !== media.thumbnail) {
+            existingImg.setAttribute('src', media.thumbnail);
+          }
+        } else {
+          const img = document.createElement('img');
+          img.className = 'wg-mini-cover';
+          img.alt = '';
+          img.src = media.thumbnail;
+          if (existingFallback) existingFallback.replaceWith(img);
+          else left.prepend(img);
+        }
+      } else if (!existingFallback) {
+        const fb = document.createElement('span');
+        fb.className = 'wg-mini-cover-fallback';
+        fb.innerHTML = icons.music(15);
+        if (existingImg) existingImg.replaceWith(fb);
+        else left.prepend(fb);
+      }
+    }
+
+    const titleEl = card.querySelector<HTMLElement>('.wg-mini-title');
+    if (titleEl) {
+      const nextTitle = media.title || tr('Без названия', 'Untitled');
+      if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+      if (titleEl.title !== media.title) titleEl.title = media.title;
+    }
+
+    const subEl = card.querySelector<HTMLElement>('.wg-mini-sub');
+    if (subEl) {
+      const hasArtist = Boolean(media.artist.trim());
+      if (subEl.hidden !== !hasArtist) subEl.hidden = !hasArtist;
+      if (subEl.textContent !== media.artist) subEl.textContent = media.artist;
+      if (subEl.title !== media.artist) subEl.title = media.artist;
+    }
+
+    const eq = card.querySelector<HTMLElement>('.eq-bars');
+    if (eq) {
+      eq.classList.toggle('is-playing', media.is_playing);
+      if (palette.primary) {
+        eq.style.setProperty('--eq-color', palette.primary);
+      }
+    }
+
+    const playBtn = card.querySelector<HTMLButtonElement>('[data-wg-media="play"]');
+    if (playBtn) {
+      const nextPlaying = media.is_playing ? '1' : '0';
+      if (playBtn.dataset.playing !== nextPlaying) {
+        playBtn.dataset.playing = nextPlaying;
+        playBtn.innerHTML = media.is_playing ? icons.pause(13) : icons.play(13);
+        playBtn.title = media.is_playing ? tr('Пауза', 'Pause') : tr('Играть', 'Play');
+      }
+    }
+
+    const prevBtn = card.querySelector<HTMLButtonElement>('[data-wg-media="prev"]');
+    if (prevBtn) prevBtn.disabled = !media.can_prev;
+    const nextBtn = card.querySelector<HTMLButtonElement>('[data-wg-media="next"]');
+    if (nextBtn) nextBtn.disabled = !media.can_next;
+
+    const muteBtn = card.querySelector<HTMLButtonElement>('[data-wg-media="mute"]');
+    if (muteBtn) {
+      if (muteBtn.dataset.volBucket !== volBucket) {
+        muteBtn.dataset.volBucket = volBucket;
+        muteBtn.innerHTML = volIcon;
+      }
+      const nextVolTitle = `${tr('Громкость', 'Volume')} ${volPct}%`;
+      if (muteBtn.title !== nextVolTitle) muteBtn.title = nextVolTitle;
+    }
+
+    const fillEl = card.querySelector<HTMLElement>('[data-wg-progress-fill]');
+    if (fillEl && media.duration_ms > 0) {
+      const posMs = computeCurrentPositionMs(media);
+      const pct = Math.min(100, Math.max(0, (posMs / media.duration_ms) * 100));
+      fillEl.style.width = `${pct.toFixed(1)}%`;
     }
   });
 }

@@ -116,6 +116,7 @@ import {
   setWindowFocusable,
   showChatWebview,
   startPhoneServer,
+  startIslandDrag,
   startScreenshotOverlay,
   startShelfDrag,
   startVoiceTyping,
@@ -348,6 +349,7 @@ async function bootstrap(): Promise<void> {
   let lastDisksFetchedAt = 0;
   let lastTabsLayoutSig = JSON.stringify(config.tabs || {});
   let lastRenderedPlayerSig = '';
+  let lastMediaCardSig = '';
   let controlTickerId: number | null = null;
   let controlLiveInFlight = false;
   const controlBrightnessTimers = new Map<string, number>();
@@ -465,6 +467,9 @@ async function bootstrap(): Promise<void> {
               <button type="button" class="tabs-bell-btn" id="btn-open-settings" title="${tr('Настройки Win Island', 'Win Island Settings')}">
                 ${icons.settings(13)}
               </button>
+              <button type="button" class="tabs-bell-btn" id="btn-collapse-island" title="${tr('Свернуть остров', 'Collapse island')}" ${config.expand_mode === 'click' ? '' : 'hidden'}>
+                ${icons.close(12)}
+              </button>
               <div class="tabs-status-pill" id="tabs-clock">--:--</div>
             </div>
           </header>
@@ -499,6 +504,16 @@ async function bootstrap(): Promise<void> {
   const openAgentsBtn = document.getElementById('btn-open-agents');
   const agentsHdrBadge = document.getElementById('agents-hdr-badge');
   const openSettingsBtn = document.getElementById('btn-open-settings');
+  const collapseIslandBtn = document.getElementById('btn-collapse-island');
+
+  const syncInteractionDataset = (cfg: AppConfig): void => {
+    surfaceEl.dataset.expandMode = cfg.expand_mode === 'click' ? 'click' : 'hover';
+    surfaceEl.dataset.floating = cfg.island_position?.floating ? '1' : '0';
+    if (collapseIslandBtn) {
+      collapseIslandBtn.hidden = cfg.expand_mode !== 'click';
+    }
+  };
+  syncInteractionDataset(config);
 
   const formatTime = (): string => {
     const now = new Date();
@@ -1879,8 +1894,8 @@ async function bootstrap(): Promise<void> {
                 refreshHomePlayerSlot();
               }
             }
-            updateVolumeDom(latestVolume);
-            updateControlMasterVolumeDom(latestVolume);
+            updateVolumeDom(latestVolume, controlUi.draggingSlider);
+            updateControlMasterVolumeDom(latestVolume, controlUi.draggingSlider);
             tabContent.querySelectorAll<HTMLElement>('[data-wg-master-pct]').forEach((h) => {
               h.textContent = `${latestVolume.muted ? 0 : latestVolume.level}%`;
             });
@@ -2022,6 +2037,123 @@ async function bootstrap(): Promise<void> {
       void openSettingsWindow();
     });
   }
+
+  if (collapseIslandBtn) {
+    collapseIslandBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      controller.collapseByUser();
+    });
+  }
+
+  // Перетаскивание плавающего острова и раскрытие по клику ЛКМ (порог drag = 5px)
+  let islandDragCand: {
+    startX: number;
+    startY: number;
+    fromIdle: boolean;
+    startedDrag: boolean;
+  } | null = null;
+  let islandDragActive = false;
+
+  surfaceEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || islandDragActive) return;
+    const state = controller.getState();
+    const target = event.target as HTMLElement;
+    const isCollapsed = state === 'idle' || state === 'compact';
+    const isFloating = Boolean(config.island_position?.floating);
+    const isClickMode = config.expand_mode === 'click';
+
+    if (isCollapsed) {
+      if (target.closest('button, a, input')) return;
+      if (!isFloating && !isClickMode) return;
+      if (isFloating) {
+        controller.suppressExpand(400);
+      }
+      islandDragCand = {
+        startX: event.screenX,
+        startY: event.screenY,
+        fromIdle: true,
+        startedDrag: false,
+      };
+      return;
+    }
+
+    if (state === 'expanded' && isFloating) {
+      const tabsBar = target.closest('.tabs-bar');
+      if (!tabsBar || target.closest('button, a, input, [role="tab"]')) return;
+      islandDragCand = {
+        startX: event.screenX,
+        startY: event.screenY,
+        fromIdle: false,
+        startedDrag: false,
+      };
+    }
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (!islandDragCand || islandDragCand.startedDrag) return;
+    if (!config.island_position?.floating) return;
+    const dist = Math.hypot(
+      event.screenX - islandDragCand.startX,
+      event.screenY - islandDragCand.startY,
+    );
+    if (dist < 5) return;
+
+    islandDragCand.startedDrag = true;
+    islandDragActive = true;
+    controller.suppressExpand(1200);
+    surfaceEl.classList.add('is-dragging');
+    if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
+      void hideChatWebviews();
+    }
+    void startIslandDrag()
+      .then((updated) => {
+        if (updated) {
+          config = updated;
+          syncInteractionDataset(updated);
+          controller.updateConfig(updated);
+          if (controller.getState() === 'expanded' && controller.getActiveTab() === 'chat') {
+            void syncActiveChatWebview();
+          }
+        }
+      })
+      .finally(() => {
+        islandDragActive = false;
+        islandDragCand = null;
+        surfaceEl.classList.remove('is-dragging');
+      });
+  });
+
+  window.addEventListener('pointerup', (event) => {
+    if (!islandDragCand) return;
+    const cand = islandDragCand;
+    islandDragCand = null;
+    if (!cand.startedDrag && cand.fromIdle && event.button === 0 && config.expand_mode === 'click') {
+      controller.expandByClick();
+    }
+  });
+
+  window.addEventListener('pointercancel', () => {
+    if (!islandDragActive) {
+      islandDragCand = null;
+    }
+  });
+
+  // Сворачивание раскрытого острова по Escape (если не перехвачено внутренним полем/меню)
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented && controller.getState() === 'expanded') {
+      if (textToolsUi.openLangMenu) {
+        textToolsUi.openLangMenu = null;
+        refreshTextToolsTabSlot(true);
+        return;
+      }
+      if (notesUi.reminderMenuOpen) {
+        notesUi.reminderMenuOpen = false;
+        refreshNotesTabSlot();
+        return;
+      }
+      controller.collapseByUser();
+    }
+  });
 
   // Вспомогательная мутация настроек тематического дока ярлыков внутри виджета
   const updateCustomDockItems = async (
@@ -2378,12 +2510,27 @@ async function bootstrap(): Promise<void> {
     if (target.closest('[data-note-fmt]')) {
       event.preventDefault();
     }
-    if (target.closest('.ctrl-range')) {
+    if (target.closest('.ctrl-range, #volume-slider')) {
+      controlUi.draggingSlider = true;
+    }
+  });
+
+  tabContent.addEventListener('pointerdown', (event) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('.ctrl-range, #volume-slider')) {
       controlUi.draggingSlider = true;
     }
   });
 
   window.addEventListener('mouseup', () => {
+    controlUi.draggingSlider = false;
+  });
+
+  window.addEventListener('pointerup', () => {
+    controlUi.draggingSlider = false;
+  });
+
+  window.addEventListener('pointercancel', () => {
     controlUi.draggingSlider = false;
   });
 
@@ -5055,7 +5202,11 @@ async function bootstrap(): Promise<void> {
       if (openSettingsBtn) {
         openSettingsBtn.title = tr('Настройки Win Island', 'Win Island Settings');
       }
+      if (collapseIslandBtn) {
+        collapseIslandBtn.title = tr('Свернуть остров', 'Collapse island');
+      }
     }
+    syncInteractionDataset(updatedCfg);
     {
       const g = controller.getCurrentGeometry();
       updateSkinTopForFrame(g.x, g.y, g.width, g.radius);
@@ -5447,14 +5598,14 @@ async function bootstrap(): Promise<void> {
   await listenVolume((volume) => {
     latestVolume = volume;
     if (controller.getState() === 'expanded' && isComposableTab(controller.getActiveTab())) {
-      updateVolumeDom(volume);
-      updateControlMasterVolumeDom(volume);
+      updateVolumeDom(volume, controlUi.draggingSlider);
+      updateControlMasterVolumeDom(volume, controlUi.draggingSlider);
       const pct = volume.muted ? 0 : volume.level;
       tabContent.querySelectorAll<HTMLElement>('[data-wg-master-pct]').forEach((h) => {
         h.textContent = `${pct}%`;
       });
     } else if (controller.getState() === 'expanded' && controller.getActiveTab() === 'control') {
-      updateControlMasterVolumeDom(volume);
+      updateControlMasterVolumeDom(volume, controlUi.draggingSlider);
     }
   });
 
@@ -5604,7 +5755,24 @@ async function bootstrap(): Promise<void> {
       if (activeTabHasKind(['player_mini'])) {
         patchMiniPlayerWidgets(tabContent, latestMedia, latestVolume, currentPalette);
       }
-      refreshHomePlayerSlot();
+      const nextCardSig = [
+        latestMedia.active ? 1 : 0,
+        latestMedia.track_key,
+        latestMedia.is_playing ? 1 : 0,
+        latestMedia.title,
+        latestMedia.artist,
+        latestMedia.thumbnail ? latestMedia.thumbnail.length : 0,
+        latestMedia.can_prev ? 1 : 0,
+        latestMedia.can_next ? 1 : 0,
+        latestMedia.can_seek ? 1 : 0,
+        latestMedia.duration_ms,
+      ].join('|');
+      if (nextCardSig !== lastMediaCardSig) {
+        lastMediaCardSig = nextCardSig;
+        refreshHomePlayerSlot();
+      } else {
+        updatePlayerTimelineDom(latestMedia, latestLyrics);
+      }
     }
     if (!latestMedia.active || !latestMedia.is_playing) {
       applyMusicPulseVisual(0, 0);

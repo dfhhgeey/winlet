@@ -1,4 +1,4 @@
-import { listenPointerState, updateHitRegion } from './ipc';
+import { listenOutsideClick, listenPointerState, updateHitRegion } from './ipc';
 import { buildLiquidIslandPath } from './liquid-shape';
 import {
   SPRING_COLLAPSE,
@@ -18,6 +18,7 @@ import type {
 export const CANVAS_WIDTH = 720;
 export const CANVAS_HEIGHT = 520;
 export const ISLAND_TOP_Y = 10;
+export const CANVAS_BOTTOM_Y = ISLAND_TOP_Y + 452;
 
 export interface IslandCallbacks {
   onStateChange: (state: IslandState) => void;
@@ -47,6 +48,7 @@ export class IslandController {
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private suppressExpandUntil = 0;
+  private ignoreOutsideClickUntil = 0;
   private notifSticky = false;
   private notifGeometry: IslandGeometry = { width: 396, height: 48, radius: 24 };
 
@@ -92,6 +94,9 @@ export class IslandController {
     await listenPointerState(({ inside }) => {
       this.handlePointerState(inside);
     });
+    await listenOutsideClick(() => {
+      this.handleOutsideClick();
+    });
 
     // Локальный fallback для отладки в браузере (вне Tauri)
     this.surfaceEl.addEventListener('mouseenter', () => {
@@ -123,10 +128,26 @@ export class IslandController {
   public updateConfig(config: AppConfig): void {
     const prevScale = this.config.pill_scale ?? 1.0;
     const prevAnchor = this.config.island_position?.anchor || 'center';
+    const prevExpandUp = Boolean(
+      this.config.island_position?.floating && this.config.island_position?.expand_up,
+    );
     this.config = config;
     const nextScale = config.pill_scale ?? 1.0;
     const nextAnchor = config.island_position?.anchor || 'center';
-    if (nextAnchor !== prevAnchor) {
+    const nextExpandUp = Boolean(
+      config.island_position?.floating && config.island_position?.expand_up,
+    );
+    if (this.isClickMode()) {
+      if (this.expandTimer !== null) {
+        window.clearTimeout(this.expandTimer);
+        this.expandTimer = null;
+      }
+      if (this.collapseTimer !== null) {
+        window.clearTimeout(this.collapseTimer);
+        this.collapseTimer = null;
+      }
+    }
+    if (nextAnchor !== prevAnchor || nextExpandUp !== prevExpandUp) {
       const target = this.getGeometry(this.state);
       this.applyFrame(this.widthSpring.value, this.heightSpring.value, this.radiusSpring.value, 0);
       this.syncHitRegion(target.width, target.height, this.state === 'expanded');
@@ -152,7 +173,12 @@ export class IslandController {
       if (this.state !== 'expanded') {
         this.transitionTo('expanded');
       }
-    } else if (!this.pointerInside && this.state === 'expanded' && this.collapseTimer === null) {
+    } else if (
+      !this.isClickMode() &&
+      !this.pointerInside &&
+      this.state === 'expanded' &&
+      this.collapseTimer === null
+    ) {
       this.collapseTimer = window.setTimeout(() => {
         this.collapseTimer = null;
         if (!this.pointerInside && !this.pinnedOpen && this.state === 'expanded') {
@@ -191,7 +217,9 @@ export class IslandController {
       this.compactTimer = null;
       if (this.state === 'compact') {
         const allowExpand =
-          (this.pointerInside && performance.now() >= this.suppressExpandUntil) ||
+          (!this.isClickMode() &&
+            this.pointerInside &&
+            performance.now() >= this.suppressExpandUntil) ||
           this.pinnedOpen;
         this.transitionTo(allowExpand ? 'expanded' : 'idle');
       }
@@ -319,6 +347,47 @@ export class IslandController {
     }
   }
 
+  // Раскрытие острова по клику ЛКМ в режиме «По клику»
+  public expandByClick(): void {
+    if (this.state === 'notification') return;
+    this.clearTimers();
+    this.ignoreOutsideClickUntil = performance.now() + 260;
+    if (this.state !== 'expanded') {
+      this.transitionTo('expanded');
+    }
+  }
+
+  // Явное сворачивание острова (кнопка закрытия, Escape или клик вне острова)
+  public collapseByUser(): void {
+    this.clearTimers();
+    this.pinnedOpen = false;
+    this.suppressExpand(300);
+    if (this.state === 'expanded' || this.state === 'compact') {
+      this.transitionTo('idle');
+    }
+  }
+
+  public handleOutsideClick(): void {
+    if (!this.isClickMode()) return;
+    if (this.state !== 'expanded' || this.pinnedOpen || this.pointerInside) return;
+    if (performance.now() < this.ignoreOutsideClickUntil) return;
+    this.collapseByUser();
+  }
+
+  private isClickMode(): boolean {
+    return this.config.expand_mode === 'click';
+  }
+
+  private isExpandUp(): boolean {
+    return Boolean(
+      this.config.island_position?.floating && this.config.island_position?.expand_up,
+    );
+  }
+
+  private getVerticalY(height: number): number {
+    return this.isExpandUp() ? Math.max(ISLAND_TOP_Y, CANVAS_BOTTOM_Y - height) : ISLAND_TOP_Y;
+  }
+
   private handlePointerState(inside: boolean): void {
     this.pointerInside = inside;
 
@@ -345,6 +414,19 @@ export class IslandController {
             this.transitionTo(this.pinnedOpen ? 'expanded' : 'idle');
           }
         }, 1000);
+      }
+      return;
+    }
+
+    // В режиме «По клику ЛКМ» наведение и уход курсора не открывают и не закрывают панель
+    if (this.isClickMode()) {
+      if (this.expandTimer !== null) {
+        window.clearTimeout(this.expandTimer);
+        this.expandTimer = null;
+      }
+      if (this.collapseTimer !== null) {
+        window.clearTimeout(this.collapseTimer);
+        this.collapseTimer = null;
       }
       return;
     }
@@ -539,7 +621,7 @@ export class IslandController {
     const radius = this.radiusSpring.value;
     return {
       x: this.getHorizontalX(width),
-      y: ISLAND_TOP_Y,
+      y: this.getVerticalY(height),
       width,
       height,
       radius,
@@ -548,9 +630,10 @@ export class IslandController {
 
   private applyFrame(width: number, height: number, radius: number, waveAmp: number): void {
     const x = this.getHorizontalX(width);
-    const y = ISLAND_TOP_Y;
+    const y = this.getVerticalY(height);
+    const effectiveWave = this.isExpandUp() ? 0 : waveAmp;
 
-    const path = buildLiquidIslandPath(x, y, width, height, radius, waveAmp);
+    const path = buildLiquidIslandPath(x, y, width, height, radius, effectiveWave);
     this.bgPath.setAttribute('d', path);
     this.clipPath.setAttribute('d', path);
     this.pulsePath?.setAttribute('d', path);
@@ -570,6 +653,7 @@ export class IslandController {
 
   private syncHitRegion(width: number, height: number, expanded: boolean): void {
     const x = this.getHorizontalX(width);
-    void updateHitRegion(x, ISLAND_TOP_Y, width, height, expanded);
+    const y = this.getVerticalY(height);
+    void updateHitRegion(x, y, width, height, expanded);
   }
 }

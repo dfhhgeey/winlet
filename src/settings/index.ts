@@ -253,7 +253,39 @@ export async function bootstrapSettingsWindow(): Promise<void> {
           </div>
 
           <div class="settings-card">
-            <div class="settings-card-title">${tr('Положение островка на экране', 'Island screen position')}</div>
+            <div class="settings-card-title">${tr('Положение и поведение острова', 'Island position & behavior')}</div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">${tr('Режим раскрытия', 'Expand mode')}</div>
+                <div class="settings-row-desc">${tr('Позволяет отключить случайное раскрытие при наведении и открывать остров только кликом.', 'Prevents accidental hover expansion and opens the island only on left-click.')}</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                <button
+                  type="button"
+                  class="st-preset-btn ${(config.expand_mode || 'hover') !== 'click' ? 'is-active' : ''}"
+                  data-st-expand-mode="hover"
+                >${tr('При наведении', 'On hover')}</button>
+                <button
+                  type="button"
+                  class="st-preset-btn ${config.expand_mode === 'click' ? 'is-active' : ''}"
+                  data-st-expand-mode="click"
+                >${tr('По клику ЛКМ', 'On left-click')}</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">${tr('Плавающий режим', 'Floating mode')}</div>
+                <div class="settings-row-desc">${tr('Свободно перетаскивайте остров мышкой в любую точку экрана. У нижней кромки панель раскроется вверх.', 'Freely drag the island anywhere on screen with your mouse. Near the bottom edge, the panel expands upward.')}</div>
+              </div>
+              <button
+                type="button"
+                id="btn-st-floating"
+                class="st-switch ${pos.floating ? 'is-on' : ''}"
+                aria-pressed="${Boolean(pos.floating)}"
+              ></button>
+            </div>
+
             <div class="settings-row">
               <div class="settings-row-info">
                 <div class="settings-row-label">${tr('Привязка по горизонтали', 'Horizontal anchor')}</div>
@@ -1579,8 +1611,17 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     }
 
     if (target.closest('#btn-st-pos-reset')) {
+      const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
       void updateGeneralSettings({
-        island_position: { anchor: 'center', offset_x: 0, offset_y: 0 },
+        island_position: {
+          anchor: 'center',
+          offset_x: 0,
+          offset_y: 0,
+          floating: Boolean(cur.floating),
+          float_x: null,
+          float_y: null,
+          expand_up: false,
+        },
       })
         .then((updated) => {
           config = updated;
@@ -1591,11 +1632,59 @@ export async function bootstrapSettingsWindow(): Promise<void> {
       return;
     }
 
+    const expandModeBtn = target.closest<HTMLButtonElement>('[data-st-expand-mode]');
+    if (expandModeBtn && expandModeBtn.dataset.stExpandMode) {
+      const mode = expandModeBtn.dataset.stExpandMode === 'click' ? 'click' : 'hover';
+      void updateGeneralSettings({ expand_mode: mode })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(
+            mode === 'click'
+              ? tr('Раскрытие по клику ЛКМ включено', 'Left-click expand mode enabled')
+              : tr('Раскрытие при наведении включено', 'Hover expand mode enabled'),
+          );
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-floating')) {
+      const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
+      const nextFloating = !cur.floating;
+      void updateGeneralSettings({
+        island_position: {
+          ...cur,
+          floating: nextFloating,
+          float_x: nextFloating ? cur.float_x ?? null : null,
+          float_y: nextFloating ? cur.float_y ?? null : null,
+          expand_up: nextFloating ? Boolean(cur.expand_up) : false,
+        },
+      })
+        .then((updated) => {
+          config = updated;
+          renderAll();
+          showToast(
+            nextFloating
+              ? tr('Плавающий режим включён — тяните пилюлю мышкой', 'Floating mode enabled — drag the pill anywhere')
+              : tr('Плавающий режим выключен', 'Floating mode disabled'),
+          );
+        })
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
     const posAnchorBtn = target.closest<HTMLButtonElement>('[data-st-pos-anchor]');
     if (posAnchorBtn && posAnchorBtn.dataset.stPosAnchor) {
       const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
       void updateGeneralSettings({
-        island_position: { ...cur, anchor: posAnchorBtn.dataset.stPosAnchor },
+        island_position: {
+          ...cur,
+          anchor: posAnchorBtn.dataset.stPosAnchor,
+          float_x: null,
+          float_y: null,
+          expand_up: false,
+        },
       })
         .then((updated) => {
           config = updated;
@@ -2531,7 +2620,13 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     if (el.id === 'sl-pos-offset-x') {
       const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
       void updateGeneralSettings({
-        island_position: { ...cur, offset_x: Number(el.value) },
+        island_position: {
+          ...cur,
+          offset_x: Number(el.value),
+          float_x: null,
+          float_y: null,
+          expand_up: false,
+        },
       }).then((updated) => {
         config = updated;
         showToast(tr('Горизонтальный сдвиг применён', 'Horizontal offset applied'));
@@ -2541,7 +2636,13 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     if (el.id === 'sl-pos-offset-y') {
       const cur = config.island_position || { anchor: 'center', offset_x: 0, offset_y: 0 };
       void updateGeneralSettings({
-        island_position: { ...cur, offset_y: Number(el.value) },
+        island_position: {
+          ...cur,
+          offset_y: Number(el.value),
+          float_x: null,
+          float_y: null,
+          expand_up: false,
+        },
       }).then((updated) => {
         config = updated;
         showToast(tr('Отступ сверху применён', 'Top margin applied'));

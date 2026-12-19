@@ -352,7 +352,7 @@ export function renderControlTab(ui: ControlUiState, liveMasterVolume: VolumePay
 }
 
 /** Точечно обновляет блок «Общая громкость» во вкладке Управление без перерисовки DOM */
-export function updateControlMasterVolumeDom(volume: VolumePayload): void {
+export function updateControlMasterVolumeDom(volume: VolumePayload, skipSlider = false): void {
   const row = document.getElementById('ctrl-master-row');
   const slider = document.getElementById('ctrl-master-slider') as HTMLInputElement | null;
   const pctEl = document.getElementById('ctrl-master-pct');
@@ -363,10 +363,10 @@ export function updateControlMasterVolumeDom(volume: VolumePayload): void {
   row.classList.toggle('is-muted', volume.muted);
   muteBtn.classList.toggle('is-muted', volume.muted);
   muteBtn.innerHTML = volumeIcon(volume.level, volume.muted, 14);
-  if (document.activeElement !== slider) {
+  if (!skipSlider && document.activeElement !== slider) {
     slider.value = String(volume.level);
+    slider.style.setProperty('--pct', `${pct}%`);
   }
-  slider.style.setProperty('--pct', `${pct}%`);
   pctEl.textContent = volume.muted ? '0%' : `${volume.level}%`;
 }
 

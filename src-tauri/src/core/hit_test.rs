@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(windows)]
 use windows::Win32::{
     Foundation::{HWND, POINT, RECT},
+    UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
     UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, IsWindowVisible},
 };
 
@@ -39,6 +40,10 @@ pub struct HitRegionState {
     pub region: Arc<Mutex<HitRegion>>,
     /// Включено ли слежение глаз жильца за курсором (false, если выбран скин "none")
     pub gaze_enabled: Arc<AtomicBool>,
+    /// Флаг активного перетаскивания окна в плавающем режиме
+    pub dragging: Arc<AtomicBool>,
+    /// Последние известные логические габариты пилюли в свёрнутом состоянии
+    pub last_idle_size: Arc<Mutex<(f64, f64)>>,
 }
 
 impl Default for HitRegionState {
@@ -46,7 +51,16 @@ impl Default for HitRegionState {
         Self {
             region: Arc::new(Mutex::new(HitRegion::default())),
             gaze_enabled: Arc::new(AtomicBool::new(true)),
+            dragging: Arc::new(AtomicBool::new(false)),
+            last_idle_size: Arc::new(Mutex::new((226.0, 36.0))),
         }
+    }
+}
+
+/// Управляет флагом перетаскивания окна, чтобы трекер не менял click-through во время drag
+pub fn set_dragging_for_app(app: &AppHandle, dragging: bool) {
+    if let Some(state) = app.try_state::<HitRegionState>() {
+        state.dragging.store(dragging, Ordering::Relaxed);
     }
 }
 
@@ -88,32 +102,49 @@ pub fn update_hit_region(
             expanded,
         };
     }
+    if !expanded && width >= 120.0 && height >= 24.0 && height <= 72.0 {
+        if let Ok(mut sz) = state.last_idle_size.lock() {
+            *sz = (width, height);
+        }
+    }
 }
 
 /// Фоновый поток отслеживания курсора относительно пилюли:
 /// переключает click-through (set_ignore_cursor_events), уведомляет фронтенд о входе/выходе
 /// и передаёт квантованный вектор взгляда жильца без лишних Win32-вызовов и нагрузки в покое
 pub fn start_cursor_tracker(app: AppHandle) {
-    let (region_arc, gaze_arc) = {
+    let (region_arc, gaze_arc, dragging_arc) = {
         let state = app.state::<HitRegionState>();
-        (Arc::clone(&state.region), Arc::clone(&state.gaze_enabled))
+        (
+            Arc::clone(&state.region),
+            Arc::clone(&state.gaze_enabled),
+            Arc::clone(&state.dragging),
+        )
     };
 
     thread::spawn(move || {
         let mut last_inside = false;
         let mut last_gaze_q: (i32, i32) = (0, 0);
         let mut last_gaze_emit = Instant::now();
+        let mut was_outside_mouse_down = false;
 
         loop {
             let Some(window) = app.get_webview_window("island") else {
                 break;
             };
 
+            if dragging_arc.load(Ordering::Relaxed) {
+                was_outside_mouse_down = false;
+                thread::sleep(Duration::from_millis(25));
+                continue;
+            }
+
             if !is_window_visible(&window) {
                 if last_inside {
                     last_inside = false;
                     let _ = window.set_ignore_cursor_events(true);
                 }
+                was_outside_mouse_down = false;
                 thread::sleep(Duration::from_millis(80));
                 continue;
             }
@@ -134,6 +165,17 @@ pub fn start_cursor_tracker(app: AppHandle) {
                         inside: sample.inside,
                     },
                 );
+            }
+
+            // Детект клика вне раскрытого острова (нужен для закрытия в режиме «По клику ЛКМ»)
+            if region.expanded && !sample.inside {
+                let down = is_mouse_button_down();
+                if down && !was_outside_mouse_down {
+                    let _ = window.emit("island:outside-click", ());
+                }
+                was_outside_mouse_down = down;
+            } else {
+                was_outside_mouse_down = false;
             }
 
             // Слежение глаз жильца за курсором по всему экрану (только в Idle и только при движении мыши)
@@ -187,6 +229,20 @@ struct CursorSample {
     near_top: bool,
     rel_x: f64,
     rel_y: f64,
+}
+
+#[cfg(windows)]
+fn is_mouse_button_down() -> bool {
+    unsafe {
+        let l = (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16) & 0x8000;
+        let r = (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16) & 0x8000;
+        l != 0 || r != 0
+    }
+}
+
+#[cfg(not(windows))]
+fn is_mouse_button_down() -> bool {
+    false
 }
 
 #[cfg(windows)]

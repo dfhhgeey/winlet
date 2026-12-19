@@ -89,6 +89,7 @@ export const DEFAULT_TABS_CONFIG: TabsConfig = {
 // Дефолтная конфигурация для отладки вне Tauri
 export const DEFAULT_CONFIG: AppConfig = {
   language: getDefaultAppLanguage(),
+  expand_mode: 'hover',
   expand_delay_ms: 120,
   collapse_delay_ms: 400,
   animation_speed: 1.0,
@@ -100,7 +101,15 @@ export const DEFAULT_CONFIG: AppConfig = {
   pill_skin: 'cat',
   pill_skin_color: '',
   preferred_monitor: '',
-  island_position: { anchor: 'center', offset_x: 0, offset_y: 0 },
+  island_position: {
+    anchor: 'center',
+    offset_x: 0,
+    offset_y: 0,
+    floating: false,
+    float_x: null,
+    float_y: null,
+    expand_up: false,
+  },
   tabs: DEFAULT_TABS_CONFIG,
   toggle_island_hotkey: 'Ctrl+Shift+I',
   command_hotkey: 'Alt+Space',
@@ -791,6 +800,20 @@ export async function openSettingsWindow(): Promise<void> {
 export async function recenterIsland(): Promise<void> {
   if (!isTauriEnv()) return;
   await invoke('recenter_island');
+}
+
+export async function startIslandDrag(): Promise<AppConfig | null> {
+  if (!isTauriEnv()) return null;
+  return invoke<AppConfig>('start_island_drag');
+}
+
+export async function listenOutsideClick(
+  handler: () => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  return listen('island:outside-click', () => {
+    handler();
+  });
 }
 
 export async function getIslandHidden(): Promise<boolean> {

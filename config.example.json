@@ -1,5 +1,6 @@
 {
   "language": "ru",
+  "expand_mode": "hover",
   "expand_delay_ms": 120,
   "collapse_delay_ms": 400,
   "animation_speed": 1.0,
@@ -74,7 +75,11 @@
   "island_position": {
     "anchor": "center",
     "offset_x": 0,
-    "offset_y": 0
+    "offset_y": 0,
+    "floating": false,
+    "float_x": null,
+    "float_y": null,
+    "expand_up": false
   },
   "tabs": {
     "order": [

@@ -282,13 +282,13 @@ export function updatePlayerTimelineDom(
 }
 
 // Точечно обновляет ползунок системной громкости без потери фокуса
-export function updateVolumeDom(volume: VolumePayload): void {
+export function updateVolumeDom(volume: VolumePayload, skipSlider = false): void {
   const slider = document.getElementById('volume-slider') as HTMLInputElement | null;
   const pctEl = document.getElementById('volume-pct');
   const muteBtn = document.getElementById('btn-volume-mute');
 
   const effective = volume.muted ? 0 : volume.level;
-  if (slider && document.activeElement !== slider) {
+  if (slider && !skipSlider && document.activeElement !== slider) {
     slider.value = String(effective);
   }
   if (pctEl) {

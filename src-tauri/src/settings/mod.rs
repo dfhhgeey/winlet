@@ -245,7 +245,11 @@ fn default_pos_anchor() -> String {
     "center".to_string()
 }
 
-/// Настройки положения острова на экране (привязка и точные отступы)
+fn default_expand_mode() -> String {
+    "hover".to_string()
+}
+
+/// Настройки положения острова на экране (привязка, точные отступы и плавающий режим)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct IslandPositionConfig {
@@ -256,6 +260,18 @@ pub struct IslandPositionConfig {
     pub offset_x: i32,
     /// Отступ сверху от кромки монитора в логических пикселях (0..=300)
     pub offset_y: i32,
+    /// Плавающий режим: свободное перетаскивание пилюли мышкой по всему экрану
+    #[serde(default)]
+    pub floating: bool,
+    /// Сохранённая физическая X-координата левого края пилюли в плавающем режиме
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    /// Сохранённая физическая Y-координата верхнего края пилюли в плавающем режиме
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    /// Автоматическое раскрытие панели вверх, если пилюля в нижней части экрана
+    #[serde(default)]
+    pub expand_up: bool,
 }
 
 impl Default for IslandPositionConfig {
@@ -264,6 +280,10 @@ impl Default for IslandPositionConfig {
             anchor: default_pos_anchor(),
             offset_x: 0,
             offset_y: 0,
+            floating: false,
+            float_x: None,
+            float_y: None,
+            expand_up: false,
         }
     }
 }
@@ -404,6 +424,9 @@ pub struct AppConfig {
     /// Язык интерфейса: "ru" | "en"
     #[serde(default = "crate::i18n::default_app_language")]
     pub language: String,
+    /// Режим раскрытия острова: "hover" (по наведению) | "click" (по клику ЛКМ)
+    #[serde(default = "default_expand_mode")]
+    pub expand_mode: String,
     /// Задержка перед раскрытием панели при наведении (мс)
     pub expand_delay_ms: u64,
     /// Задержка перед схлопыванием панели после ухода курсора (мс)
@@ -467,6 +490,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             language: crate::i18n::default_app_language(),
+            expand_mode: default_expand_mode(),
             expand_delay_ms: 120,
             collapse_delay_ms: 400,
             animation_speed: 1.0,
@@ -593,6 +617,17 @@ pub fn load_config() -> AppConfig {
             }
             if !raw.contains("\"island_position\"") {
                 dirty = true;
+            }
+            if !raw.contains("\"expand_mode\"") {
+                dirty = true;
+            }
+            if parsed.expand_mode != "click" {
+                parsed.expand_mode = "hover".to_string();
+            }
+            if !parsed.island_position.floating {
+                parsed.island_position.float_x = None;
+                parsed.island_position.float_y = None;
+                parsed.island_position.expand_up = false;
             }
             parsed.autostart = autostart::is_autostart_enabled();
             parsed.language = crate::i18n::normalize_language(&parsed.language);
@@ -880,6 +915,7 @@ pub fn update_tabs_config(
 #[derive(Debug, Clone, Deserialize)]
 pub struct GeneralSettingsUpdate {
     pub language: Option<String>,
+    pub expand_mode: Option<String>,
     pub theme: Option<String>,
     pub accent_color: Option<String>,
     pub expand_delay_ms: Option<u64>,
@@ -991,6 +1027,13 @@ pub fn update_general_settings(
                 lng_changed = true;
             }
         }
+        if let Some(mode) = update.expand_mode {
+            guard.expand_mode = if mode.eq_ignore_ascii_case("click") {
+                "click".to_string()
+            } else {
+                "hover".to_string()
+            };
+        }
 
         if let Some(theme) = update.theme {
             if matches!(theme.as_str(), "obsidian" | "midnight" | "graphite" | "oled") {
@@ -1068,10 +1111,30 @@ pub fn update_general_settings(
                 "left" | "center" | "right" => pos.anchor,
                 _ => default_pos_anchor(),
             };
-            let clean_pos = IslandPositionConfig {
-                anchor: clean_anchor,
-                offset_x: pos.offset_x.clamp(-800, 800),
-                offset_y: pos.offset_y.clamp(0, 300),
+            let clean_pos = if pos.floating {
+                IslandPositionConfig {
+                    anchor: clean_anchor,
+                    offset_x: pos.offset_x.clamp(-800, 800),
+                    offset_y: pos.offset_y.clamp(0, 300),
+                    floating: true,
+                    float_x: pos.float_x,
+                    float_y: pos.float_y,
+                    expand_up: if pos.float_x.is_some() && pos.float_y.is_some() {
+                        pos.expand_up
+                    } else {
+                        false
+                    },
+                }
+            } else {
+                IslandPositionConfig {
+                    anchor: clean_anchor,
+                    offset_x: pos.offset_x.clamp(-800, 800),
+                    offset_y: pos.offset_y.clamp(0, 300),
+                    floating: false,
+                    float_x: None,
+                    float_y: None,
+                    expand_up: false,
+                }
             };
             if guard.island_position != clean_pos {
                 guard.island_position = clean_pos;

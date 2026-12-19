@@ -208,6 +208,7 @@ export interface ColorPickedEvent {
 
 export interface GeneralSettingsUpdate {
   language?: 'ru' | 'en' | string;
+  expand_mode?: 'hover' | 'click' | string;
   theme?: string;
   accent_color?: string;
   expand_delay_ms?: number;
@@ -231,6 +232,7 @@ export interface GeneralSettingsUpdate {
 // Конфигурация приложения, получаемая из Rust
 export interface AppConfig {
   language?: 'ru' | 'en' | string;
+  expand_mode?: 'hover' | 'click' | string;
   expand_delay_ms: number;
   collapse_delay_ms: number;
   animation_speed: number;
@@ -675,11 +677,15 @@ export interface CursorGazePayload {
   y: number;
 }
 
-// Положение островка на экране (привязка и точные отступы)
+// Положение островка на экране (привязка, точные отступы и плавающий режим)
 export interface IslandPositionConfig {
   anchor: 'left' | 'center' | 'right' | string;
   offset_x: number;
   offset_y: number;
+  floating?: boolean;
+  float_x?: number | null;
+  float_y?: number | null;
+  expand_up?: boolean;
 }
 
 export type TabWidgetKind =

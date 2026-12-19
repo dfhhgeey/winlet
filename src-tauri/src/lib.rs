@@ -11,7 +11,8 @@ use crate::core::tray::{
 };
 use crate::core::window::{
     acquire_single_instance, center_window_top_for_app, configure_island_window, list_monitors,
-    recenter_island, set_window_focusable, start_display_watcher, LastForegroundHwnd,
+    recenter_island, set_window_focusable, start_display_watcher, start_island_drag,
+    LastForegroundHwnd,
 };
 use crate::modules::agents::{
     clear_agents_history, get_agents_state, install_opencode_plugin, resolve_agent_decision,
@@ -262,6 +263,7 @@ pub fn run() {
             update_hit_region,
             set_window_focusable,
             recenter_island,
+            start_island_drag,
             list_monitors,
             open_settings_window,
             get_island_hidden,

@@ -13,21 +13,47 @@ use std::time::Duration;
 use windows::core::{w, PCWSTR};
 #[cfg(windows)]
 use windows::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     System::LibraryLoader::GetModuleHandleW,
     System::Threading::CreateMutexW,
+    UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
     UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetForegroundWindow,
-        GetMessageW, GetWindowLongPtrW, IsWindow, RegisterClassW, SetForegroundWindow,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, CW_USEDEFAULT, GWL_EXSTYLE,
-        HWND_TOPMOST, MSG, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_SHOWNOACTIVATE, WM_DISPLAYCHANGE, WM_SETTINGCHANGE, WNDCLASSW, WS_EX_APPWINDOW,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetCursorPos,
+        GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect, IsWindow,
+        RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        TranslateMessage, CW_USEDEFAULT, GWL_EXSTYLE, HWND_TOPMOST, MSG, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
+        WM_DISPLAYCHANGE, WM_SETTINGCHANGE, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_OVERLAPPED,
     },
 };
 
-/// Логическая ширина холста главного окна острова (совпадает с CANVAS_WIDTH во фронтенде)
+/// Логические координаты холста главного окна острова (совпадают с state-machine.ts)
 const ISLAND_LOGICAL_WIDTH: f64 = 720.0;
+const ISLAND_TOP_Y: f64 = 10.0;
+const ISLAND_EXPANDED_HEIGHT: f64 = 452.0;
+const ISLAND_BOTTOM_ANCHOR: f64 = ISLAND_TOP_Y + ISLAND_EXPANDED_HEIGHT;
+
+/// Логический левый верхний угол пилюли внутри полотна окна для заданной привязки и направления
+fn pill_logical_origin(anchor: &str, expand_up: bool, pill_w: f64, pill_h: f64) -> (f64, f64) {
+    let x = match anchor {
+        "left" => 8.0,
+        "right" => (ISLAND_LOGICAL_WIDTH - pill_w - 8.0).max(8.0),
+        _ => (ISLAND_LOGICAL_WIDTH - pill_w) / 2.0,
+    };
+    let y = if expand_up {
+        (ISLAND_BOTTOM_ANCHOR - pill_h).max(ISLAND_TOP_Y)
+    } else {
+        ISLAND_TOP_Y
+    };
+    (x, y)
+}
+
+fn read_idle_size(app: &AppHandle) -> (f64, f64) {
+    app.try_state::<crate::core::hit_test::HitRegionState>()
+        .and_then(|s| s.last_idle_size.lock().ok().map(|g| *g))
+        .unwrap_or((226.0, 36.0))
+}
 
 /// Хранит последний HWND окна пользователя до наведения/фокуса на остров
 #[derive(Default)]
@@ -192,8 +218,9 @@ pub fn center_window_top_for_app(app: &AppHandle, window: &WebviewWindow) -> Res
                 .map(|cfg| (cfg.preferred_monitor.clone(), cfg.island_position.clone()))
         })
         .unwrap_or_default();
+    let idle_size = read_idle_size(app);
 
-    center_window_top_with_pref(window, &preferred, &pos_cfg)
+    center_window_top_with_pref(window, &preferred, &pos_cfg, idle_size)
 }
 
 fn compute_window_xy(
@@ -219,11 +246,77 @@ fn compute_window_xy(
     (clamped_x, clamped_y)
 }
 
+fn find_monitor_containing(window: &WebviewWindow, px: i32, py: i32) -> Option<tauri::Monitor> {
+    let all = window.available_monitors().unwrap_or_default();
+    all.into_iter().find(|mon| {
+        let pos = mon.position();
+        let size = mon.size();
+        px >= pos.x
+            && px < pos.x + size.width as i32
+            && py >= pos.y
+            && py < pos.y + size.height as i32
+    })
+}
+
 fn center_window_top_with_pref(
     window: &WebviewWindow,
     preferred: &str,
     pos_cfg: &crate::settings::IslandPositionConfig,
+    idle_size: (f64, f64),
 ) -> Result<(), String> {
+    let (idle_w, idle_h) = idle_size;
+
+    // Плавающий режим с сохранёнными координатами пилюли
+    if pos_cfg.floating {
+        if let (Some(fx), Some(fy)) = (pos_cfg.float_x, pos_cfg.float_y) {
+            let probe_x = fx + (idle_w * 0.5).round() as i32;
+            let probe_y = fy + (idle_h * 0.5).round() as i32;
+            let monitor = find_monitor_containing(window, probe_x, probe_y)
+                .or_else(|| {
+                    let pref = preferred.trim();
+                    if !pref.is_empty() && pref != "primary" {
+                        window
+                            .available_monitors()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .enumerate()
+                            .find(|(idx, mon)| build_monitor_id(mon, *idx) == pref)
+                            .map(|(_, mon)| mon)
+                    } else {
+                        None
+                    }
+                })
+                .or_else(|| window.primary_monitor().ok().flatten())
+                .or_else(|| window.current_monitor().ok().flatten())
+                .ok_or_else(|| "No monitor detected".to_string())?;
+
+            let mon_pos = monitor.position();
+            let mon_size = monitor.size();
+            let mon_x = mon_pos.x;
+            let mon_y = mon_pos.y;
+            let mon_w = mon_size.width as i32;
+            let mon_h = mon_size.height as i32;
+            let target_scale = monitor.scale_factor().max(0.5);
+
+            let pill_w_phys = (idle_w * target_scale).round() as i32;
+            let pill_h_phys = (idle_h * target_scale).round() as i32;
+            let max_pill_x = (mon_x + mon_w - pill_w_phys - 4).max(mon_x + 4);
+            let max_pill_y = (mon_y + mon_h - pill_h_phys - 4).max(mon_y + 2);
+            let pill_left = fx.clamp(mon_x + 4, max_pill_x);
+            let pill_top = fy.clamp(mon_y + 2, max_pill_y);
+
+            let (pill_log_x, pill_log_y) =
+                pill_logical_origin(&pos_cfg.anchor, pos_cfg.expand_up, idle_w, idle_h);
+            let win_x = pill_left - (pill_log_x * target_scale).round() as i32;
+            let win_y = pill_top - (pill_log_y * target_scale).round() as i32;
+
+            window
+                .set_position(Position::Physical(PhysicalPosition::new(win_x, win_y)))
+                .map_err(|e| format!("Failed to position window: {e}"))?;
+            return Ok(());
+        }
+    }
+
     let pref = preferred.trim();
     let target_monitor = if !pref.is_empty() && pref != "primary" {
         let all = window.available_monitors().unwrap_or_default();
@@ -517,4 +610,213 @@ pub fn list_monitors(app: AppHandle) -> Result<Vec<MonitorEntry>, String> {
         .get_webview_window("island")
         .ok_or_else(|| "Island window not found".to_string())?;
     Ok(collect_monitors(&window))
+}
+
+/// Плавно перетаскивает окно острова вслед за курсором в плавающем режиме (Win32)
+/// и после отпускания ЛКМ сохраняет позицию, автопривязку и направление раскрытия в config.json.
+#[tauri::command]
+pub async fn start_island_drag(app: AppHandle) -> Result<crate::settings::AppConfig, String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || -> Result<crate::settings::AppConfig, String> {
+            struct DragReset(AppHandle);
+            impl Drop for DragReset {
+                fn drop(&mut self) {
+                    crate::core::hit_test::set_dragging_for_app(&self.0, false);
+                }
+            }
+
+            let window = app
+                .get_webview_window("island")
+                .ok_or_else(|| "Island window not found".to_string())?;
+            let raw_hwnd = window
+                .hwnd()
+                .map_err(|e| format!("Failed to acquire HWND: {e}"))?;
+            let hwnd = HWND(raw_hwnd.0 as *mut core::ffi::c_void);
+
+            crate::core::hit_test::set_dragging_for_app(&app, true);
+            let _reset_guard = DragReset(app.clone());
+
+            let mut start_cursor = POINT::default();
+            let mut start_rect = RECT::default();
+            unsafe {
+                if GetCursorPos(&mut start_cursor).is_err()
+                    || GetWindowRect(hwnd, &mut start_rect).is_err()
+                {
+                    return Err("Failed to read cursor/window position".to_string());
+                }
+            }
+
+            let mut last_pos = (start_rect.left, start_rect.top);
+            loop {
+                let lmb_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+                if !lmb_down {
+                    break;
+                }
+                let mut cur = POINT::default();
+                if unsafe { GetCursorPos(&mut cur).is_ok() } {
+                    let nx = start_rect.left + (cur.x - start_cursor.x);
+                    let ny = start_rect.top + (cur.y - start_cursor.y);
+                    if (nx, ny) != last_pos {
+                        unsafe {
+                            let _ = SetWindowPos(
+                                hwnd,
+                                HWND_TOPMOST,
+                                nx,
+                                ny,
+                                0,
+                                0,
+                                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+                            );
+                        }
+                        last_pos = (nx, ny);
+                    }
+                }
+                thread::sleep(Duration::from_millis(8));
+            }
+
+            let mut final_rect = RECT::default();
+            unsafe {
+                let _ = GetWindowRect(hwnd, &mut final_rect);
+            }
+            let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+
+            let (region, idle_w, idle_h) = {
+                if let Some(hit_state) = app.try_state::<crate::core::hit_test::HitRegionState>() {
+                    let r = hit_state.region.lock().map(|g| *g).unwrap_or_default();
+                    let (iw, ih) = hit_state
+                        .last_idle_size
+                        .lock()
+                        .map(|g| *g)
+                        .unwrap_or((226.0, 36.0));
+                    (r, iw, ih)
+                } else {
+                    (crate::core::hit_test::HitRegion::default(), 226.0, 36.0)
+                }
+            };
+
+            let center_x = final_rect.left + ((region.x + region.width * 0.5) * scale).round() as i32;
+            let center_y = final_rect.top + ((region.y + region.height * 0.5) * scale).round() as i32;
+
+            let monitor = find_monitor_containing(&window, center_x, center_y)
+                .or_else(|| window.current_monitor().ok().flatten())
+                .or_else(|| window.primary_monitor().ok().flatten())
+                .ok_or_else(|| "No monitor detected".to_string())?;
+
+            let mon_pos = monitor.position();
+            let mon_size = monitor.size();
+            let mon_x = mon_pos.x;
+            let mon_y = mon_pos.y;
+            let mon_w = mon_size.width as i32;
+            let mon_h = mon_size.height as i32;
+            let mon_scale = monitor.scale_factor().max(0.5);
+
+            let (pill_left, pill_top, anchor, expand_up, adj_win_x, adj_win_y) = if !region.expanded {
+                let raw_pill_left = final_rect.left + (region.x * scale).round() as i32;
+                let raw_pill_top = final_rect.top + (region.y * scale).round() as i32;
+                let pill_w_phys = (idle_w * mon_scale).round() as i32;
+                let pill_h_phys = (idle_h * mon_scale).round() as i32;
+                let max_pill_x = (mon_x + mon_w - pill_w_phys - 4).max(mon_x + 4);
+                let max_pill_y = (mon_y + mon_h - pill_h_phys - 4).max(mon_y + 2);
+                let mut pl = raw_pill_left.clamp(mon_x + 4, max_pill_x);
+                let mut pt = raw_pill_top.clamp(mon_y + 2, max_pill_y);
+
+                // Мягкое примагничивание к верхней кромке и горизонтальному центру экрана
+                let snap_px = (16.0 * mon_scale).round() as i32;
+                if (pt - mon_y) <= snap_px {
+                    pt = mon_y + (ISLAND_TOP_Y * mon_scale).round() as i32;
+                }
+                if ((pl + pill_w_phys / 2) - (mon_x + mon_w / 2)).abs() <= snap_px {
+                    pl = mon_x + (mon_w - pill_w_phys) / 2;
+                }
+
+                // Автовыбор привязки, чтобы раскрытая панель шириной 704px не уходила за экран
+                let pill_cx = pl + pill_w_phys / 2;
+                let half_exp = (352.0 * mon_scale).round() as i32;
+                let anc = if pill_cx - half_exp < mon_x + 4 {
+                    "left".to_string()
+                } else if pill_cx + half_exp > mon_x + mon_w - 4 {
+                    "right".to_string()
+                } else {
+                    "center".to_string()
+                };
+
+                // Если ниже пилюли не хватает места — раскрываем панель вверх
+                let up = (pt + (ISLAND_BOTTOM_ANCHOR * mon_scale).round() as i32)
+                    > (mon_y + mon_h - 4);
+
+                let (pill_log_x, pill_log_y) = pill_logical_origin(&anc, up, idle_w, idle_h);
+                let wx = pl - (pill_log_x * mon_scale).round() as i32;
+                let wy = pt - (pill_log_y * mon_scale).round() as i32;
+                (pl, pt, anc, up, wx, wy)
+            } else {
+                // Перетащили раскрытую панель за верхнюю шапку: удерживаем панель в пределах монитора
+                let min_wx = mon_x + 4 - (8.0 * mon_scale).round() as i32;
+                let max_wx = (mon_x + mon_w - 4 - (712.0 * mon_scale).round() as i32).max(min_wx);
+                let min_wy = mon_y + 2 - (ISLAND_TOP_Y * mon_scale).round() as i32;
+                let max_wy =
+                    (mon_y + mon_h - 4 - (ISLAND_BOTTOM_ANCHOR * mon_scale).round() as i32)
+                        .max(min_wy);
+                let wx = final_rect.left.clamp(min_wx, max_wx);
+                let wy = final_rect.top.clamp(min_wy, max_wy);
+
+                let (anc, up) = app
+                    .try_state::<Mutex<crate::settings::AppConfig>>()
+                    .and_then(|s| {
+                        s.lock()
+                            .ok()
+                            .map(|cfg| (cfg.island_position.anchor.clone(), cfg.island_position.expand_up))
+                    })
+                    .unwrap_or_else(|| ("center".to_string(), false));
+                let (pill_log_x, pill_log_y) = pill_logical_origin(&anc, up, idle_w, idle_h);
+                let pl = wx + (pill_log_x * mon_scale).round() as i32;
+                let pt = wy + (pill_log_y * mon_scale).round() as i32;
+                (pl, pt, anc, up, wx, wy)
+            };
+
+            unsafe {
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    adj_win_x,
+                    adj_win_y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+                );
+            }
+
+            let updated = {
+                let cfg_state = app
+                    .try_state::<Mutex<crate::settings::AppConfig>>()
+                    .ok_or_else(|| "Config state unavailable".to_string())?;
+                let mut guard = cfg_state
+                    .lock()
+                    .map_err(|_| "Failed to lock config state".to_string())?;
+                guard.island_position = crate::settings::IslandPositionConfig {
+                    anchor,
+                    offset_x: 0,
+                    offset_y: 0,
+                    floating: true,
+                    float_x: Some(pill_left),
+                    float_y: Some(pill_top),
+                    expand_up,
+                };
+                let cloned = guard.clone();
+                crate::settings::save_config(&cloned)?;
+                cloned
+            };
+
+            let _ = app.emit("island:config-updated", &updated);
+            Ok(updated)
+        })
+        .await
+        .map_err(|e| format!("Drag task failed: {e}"))?
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("Floating drag is supported on Windows only".to_string())
+    }
 }
