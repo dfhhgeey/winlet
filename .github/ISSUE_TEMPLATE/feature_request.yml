@@ -1,0 +1,28 @@
+name: Feature request / Идея для функции
+description: Suggest an improvement or new widget for Winlet / Предложить улучшение или новый виджет
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case / Какую задачу это решает?
+      description: Describe what you'd like to do or improve. / Расскажите, чего сейчас не хватает.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / Как это должно работать?
+      description: Describe the ideal UX or settings option. / Опишите желаемое поведение или настройку.
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: Screenshots or mockups / Скриншоты или референсы
+      description: Optional images or examples. / Необязательно.
+    validations:
+      required: false

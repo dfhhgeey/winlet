@@ -1,0 +1,67 @@
+name: Bug report / Сообщить об ошибке
+description: Report a bug or visual glitch in Winlet / Сообщить о баге или сбое в Winlet
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! / Спасибо за репорт!
+        Please fill in the fields below so it's easier to reproduce. / Заполните поля ниже — так проще воспроизвести и исправить баг.
+
+  - type: dropdown
+    id: windows_version
+    attributes:
+      label: Windows version / Версия Windows
+      options:
+        - Windows 11
+        - Windows 10 (1903+)
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Winlet version / Версия Winlet
+      placeholder: "v1.3.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build_type
+    attributes:
+      label: Build type / Тип сборки
+      options:
+        - NSIS Installer (RUS)
+        - NSIS Installer (ENG)
+        - Portable ZIP
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / Что произошло?
+      description: Briefly describe the bug. / Кратко опишите проблему.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Шаги воспроизведения
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior / Ожидаемое поведение и скриншоты
+      description: Optional screenshots, logs, or extra context. / При необходимости приложите скриншоты или логи.
+    validations:
+      required: false

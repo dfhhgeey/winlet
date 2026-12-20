@@ -129,6 +129,19 @@ export interface StorageInfo {
   portable: boolean;
 }
 
+export interface UpdateInfoPayload {
+  status: 'idle' | 'up_to_date' | 'available' | 'downloading' | 'error' | string;
+  current_version: string;
+  latest_version: string | null;
+  release_url: string | null;
+  release_notes: string | null;
+  asset_name: string | null;
+  download_url: string | null;
+  is_portable: boolean;
+  message: string | null;
+  checked_at_sec: number;
+}
+
 export interface GeminiImageAttachment {
   mime_type: string;
   data_base64: string;

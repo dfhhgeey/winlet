@@ -65,6 +65,7 @@ import type {
   TimerEntry,
   TimerFiredPayload,
   TranslateResponse,
+  UpdateInfoPayload,
   VolumePayload,
   WeatherConfig,
   WeatherPayload,
@@ -1467,4 +1468,54 @@ export async function widgetsGetSteamHub(): Promise<SteamHubPayload> {
     return { installed: false, running_app_id: 0, games: [] };
   }
   return invoke<SteamHubPayload>('widgets_get_steam_hub');
+}
+
+// --- Автообновление из GitHub Releases ---
+
+export async function getUpdateState(): Promise<UpdateInfoPayload> {
+  if (!isTauriEnv()) {
+    return {
+      status: 'idle',
+      current_version: '0.0.0',
+      latest_version: null,
+      release_url: 'https://github.com/dfhhgeey/winlet/releases',
+      release_notes: null,
+      asset_name: null,
+      download_url: null,
+      is_portable: false,
+      message: null,
+      checked_at_sec: 0,
+    };
+  }
+  return invoke<UpdateInfoPayload>('get_update_state');
+}
+
+export async function checkForUpdates(): Promise<UpdateInfoPayload> {
+  if (!isTauriEnv()) return getUpdateState();
+  return invoke<UpdateInfoPayload>('check_for_updates');
+}
+
+export async function installAvailableUpdate(): Promise<string> {
+  if (!isTauriEnv()) {
+    throw new Error(tr('Недоступно вне приложения', 'Unavailable outside the app'));
+  }
+  return invoke<string>('install_available_update');
+}
+
+export async function listenUpdateAvailable(
+  handler: (payload: UpdateInfoPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  return listen<UpdateInfoPayload>('island:update-available', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenUpdateStatus(
+  handler: (payload: UpdateInfoPayload) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauriEnv()) return null;
+  return listen<UpdateInfoPayload>('island:update-status', (event) => {
+    handler(event.payload);
+  });
 }

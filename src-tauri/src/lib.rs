@@ -10,6 +10,10 @@ use crate::core::hit_test::{
 use crate::core::tray::{
     get_island_hidden, open_settings_window, setup_tray, toggle_island_visible_cmd, TrayState,
 };
+use crate::core::updater::{
+    check_for_updates, get_update_state, install_available_update, start_update_checker,
+    UpdaterState,
+};
 use crate::core::window::{
     acquire_single_instance, center_window_top_for_app, configure_island_window, list_monitors,
     recenter_island, set_window_focusable, start_display_watcher, start_island_drag,
@@ -118,6 +122,7 @@ pub fn run() {
         .manage(single_instance_guard)
         .manage(HitRegionState::default())
         .manage(TrayState::default())
+        .manage(UpdaterState::default())
         .manage(LastForegroundHwnd::default())
         .manage(StatsState::default())
         .manage(MediaState::default())
@@ -165,6 +170,7 @@ pub fn run() {
             start_hotkey_listener(app.handle().clone());
             start_indicators_monitor(app.handle().clone());
             start_agents_hook_server(app.handle().clone());
+            start_update_checker(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -275,6 +281,9 @@ pub fn run() {
             get_config,
             get_storage_info,
             open_data_dir,
+            get_update_state,
+            check_for_updates,
+            install_available_update,
             update_general_settings,
             update_pill_config,
             update_weather_config,

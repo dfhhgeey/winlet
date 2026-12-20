@@ -11,6 +11,7 @@ import {
   rgbToHex,
 } from '../core/skins';
 import {
+  checkForUpdates,
   DEFAULT_TABS_CONFIG,
   geminiListModels,
   getConfig,
@@ -18,9 +19,13 @@ import {
   getNotesData,
   getShortcuts,
   getStorageInfo,
+  getUpdateState,
+  installAvailableUpdate,
   listMonitors,
   listenConfigUpdated,
   listenShortcutsUpdated,
+  listenUpdateAvailable,
+  listenUpdateStatus,
   listenVisibilityChanged,
   openDataDir,
   openExternalTarget,
@@ -46,6 +51,7 @@ import type {
   MonitorEntry,
   NotesData,
   StorageInfo,
+  UpdateInfoPayload,
   PillWidgetsConfig,
   TabsConfig,
   TabWidgetInstance,
@@ -165,6 +171,19 @@ export async function bootstrapSettingsWindow(): Promise<void> {
     path: '%APPDATA%\\win-island',
     portable: false,
   }));
+  let updateInfo: UpdateInfoPayload = await getUpdateState().catch(() => ({
+    status: 'idle',
+    current_version: '—',
+    latest_version: null,
+    release_url: 'https://github.com/dfhhgeey/winlet/releases',
+    release_notes: null,
+    asset_name: null,
+    download_url: null,
+    is_portable: storageInfo.portable,
+    message: null,
+    checked_at_sec: 0,
+  }));
+  let checkingUpdates = false;
   let activeSection: SectionId = 'general';
   let builderTargetTab = 'home';
   let builderNewTabIcon = 'sparkles';
@@ -401,6 +420,66 @@ export async function bootstrapSettingsWindow(): Promise<void> {
                   `,
                 )
                 .join('')}
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-title">${tr('Обновления', 'Updates')}</div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <div class="settings-row-label">
+                  Winlet v${escapeHtml(updateInfo.current_version)}
+                  ${
+                    updateInfo.status === 'available' && updateInfo.latest_version
+                      ? `<span class="st-badge" style="margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;background:rgba(16,185,129,0.2);color:#6ee7b7;">${tr('Новое', 'New')}: ${escapeHtml(updateInfo.latest_version)}</span>`
+                      : updateInfo.status === 'up_to_date'
+                        ? `<span class="st-badge" style="margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;background:rgba(96,165,250,0.16);color:#93c5fd;">${tr('Актуальная', 'Up to date')}</span>`
+                        : ''
+                  }
+                </div>
+                <div class="settings-row-desc">${escapeHtml(
+                  checkingUpdates
+                    ? tr('Проверка релизов на GitHub…', 'Checking GitHub Releases…')
+                    : updateInfo.status === 'downloading'
+                      ? updateInfo.message || tr('Скачивание обновления…', 'Downloading update…')
+                      : updateInfo.status === 'available' && updateInfo.latest_version
+                        ? updateInfo.message ||
+                          tr(
+                            `Доступна новая версия ${updateInfo.latest_version} (${updateInfo.is_portable ? 'portable ZIP' : 'NSIS'}).`,
+                            `New version ${updateInfo.latest_version} is available (${updateInfo.is_portable ? 'portable ZIP' : 'NSIS'}).`,
+                          )
+                        : updateInfo.status === 'error'
+                          ? updateInfo.message || tr('Не удалось проверить обновления.', 'Failed to check for updates.')
+                          : updateInfo.status === 'up_to_date'
+                            ? tr('У вас установлена последняя версия из GitHub Releases.', 'You have the latest version from GitHub Releases.')
+                            : tr('Автопроверка выполняется при запуске и раз в сутки без нагрузки в фоне.', 'Auto-checks on startup and once a day with ~0% idle overhead.'),
+                )}</div>
+              </div>
+              <div class="st-presets" style="margin-top:0">
+                ${
+                  updateInfo.status === 'available' || updateInfo.status === 'downloading'
+                    ? `
+                      <button
+                        type="button"
+                        id="btn-st-install-update"
+                        class="st-btn is-primary"
+                        ${updateInfo.status === 'downloading' ? 'disabled' : ''}
+                      >${
+                        updateInfo.status === 'downloading'
+                          ? tr('Скачивание…', 'Downloading…')
+                          : tr(`Обновить до ${updateInfo.latest_version || ''}`, `Update to ${updateInfo.latest_version || ''}`)
+                      }</button>
+                      <button type="button" id="btn-st-open-release" class="st-btn">${tr('Релиз', 'Release')}</button>
+                    `
+                    : ''
+                }
+                <button
+                  type="button"
+                  id="btn-st-check-updates"
+                  class="st-btn"
+                  ${checkingUpdates || updateInfo.status === 'downloading' ? 'disabled' : ''}
+                >${checkingUpdates ? tr('Проверка…', 'Checking…') : tr('Проверить обновления', 'Check for updates')}</button>
+              </div>
             </div>
           </div>
 
@@ -1724,6 +1803,41 @@ export async function bootstrapSettingsWindow(): Promise<void> {
 
     if (target.closest('#btn-st-open-data-dir')) {
       void openDataDir().catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-check-updates') && !checkingUpdates) {
+      checkingUpdates = true;
+      renderAll();
+      void checkForUpdates()
+        .then((next) => {
+          updateInfo = next;
+          if (next.status === 'available' && next.latest_version) {
+            showToast(tr(`Доступно обновление ${next.latest_version}`, `Update ${next.latest_version} available`));
+          } else if (next.status === 'up_to_date') {
+            showToast(tr('Установлена актуальная версия', 'You are on the latest version'));
+          } else if (next.status === 'error') {
+            showToast(next.message || tr('Ошибка проверки обновлений', 'Update check failed'), true);
+          }
+        })
+        .catch((err) => showToast(String(err), true))
+        .finally(() => {
+          checkingUpdates = false;
+          renderAll();
+        });
+      return;
+    }
+
+    if (target.closest('#btn-st-install-update')) {
+      void installAvailableUpdate()
+        .then((msg) => showToast(msg))
+        .catch((err) => showToast(String(err), true));
+      return;
+    }
+
+    if (target.closest('#btn-st-open-release')) {
+      const url = updateInfo.release_url || 'https://github.com/dfhhgeey/winlet/releases';
+      void openExternalTarget(url);
       return;
     }
 
@@ -3098,6 +3212,15 @@ export async function bootstrapSettingsWindow(): Promise<void> {
   window.addEventListener('unhandledrejection', (ev) => {
     console.warn('[win-island settings] unhandled rejection:', ev.reason);
     ev.preventDefault();
+  });
+
+  await listenUpdateStatus((next) => {
+    updateInfo = next;
+    if (activeSection === 'general') renderAll();
+  });
+  await listenUpdateAvailable((next) => {
+    updateInfo = next;
+    if (activeSection === 'general') renderAll();
   });
 
   renderAll();
